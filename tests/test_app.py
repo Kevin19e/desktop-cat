@@ -1,0 +1,187 @@
+"""Asset, settings, sound and Qt smoke tests (runs headless)."""
+
+import io
+import json
+import os
+import struct
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from desktop_cat.animation import SPECS  # noqa: E402
+from desktop_cat.paths import assets_dir  # noqa: E402
+from desktop_cat.settings import Settings  # noqa: E402
+from desktop_cat.sound import GENERATORS, render_wav  # noqa: E402
+
+ASSETS = assets_dir()
+
+
+def png_size(path: Path) -> tuple[int, int]:
+    with open(path, "rb") as fh:
+        head = fh.read(24)
+    assert head[:8] == b"\x89PNG\r\n\x1a\n", path
+    return struct.unpack(">II", head[16:24])
+
+
+SKINS = json.loads((ASSETS / "cats" / "skins.json").read_text(encoding="utf-8"))
+
+
+class AssetTests(unittest.TestCase):
+    def manifests(self):
+        for skin in SKINS:
+            folder = ASSETS / "cats" / skin["id"]
+            yield folder, json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+
+    def test_five_cats(self):
+        self.assertEqual([s["id"] for s in SKINS], ["tabby", "orange", "tuxedo", "siamese", "fluffy"])
+
+    def test_every_frame_exists_with_same_size(self):
+        for folder, manifest in self.manifests():
+            size = tuple(manifest["frame_size"])
+            for info in manifest["animations"].values():
+                for fn in info["frames"]:
+                    self.assertEqual(png_size(folder / fn), size, f"{folder.name}/{fn}")
+
+    def test_required_animations_present(self):
+        for folder, manifest in self.manifests():
+            for name in ("idle", "walk", "run", "sleep", "sit", "jump", "play", "carry",
+                         "wake", "happy", "follow", "look_around"):
+                self.assertIn(name, manifest["animations"], folder.name)
+
+    def test_specs_reference_existing_frames(self):
+        for folder, manifest in self.manifests():
+            anims = manifest["animations"]
+            for name, spec in SPECS.items():
+                self.assertLess(max(spec.frames), len(anims[spec.sheet]["frames"]), f"{folder.name}:{name}")
+
+    def test_props_and_icons(self):
+        for name in ("food_bowl", "heart", "sparkle", "fish"):
+            self.assertTrue((ASSETS / "props" / f"{name}.png").exists(), name)
+        self.assertTrue((ASSETS / "icons" / "cat.ico").exists())
+
+
+class SettingsTests(unittest.TestCase):
+    def test_roundtrip_and_sanitize(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "settings.json"
+            s = Settings(chase=True, speed=1.5, scale=2.0, pos_x=10.0, pos_y=20.0)
+            s.save(path)
+            self.assertEqual(Settings.load(path), s)
+            path.write_text(json.dumps({"speed": "fast", "scale": 99, "chase": "yes"}), encoding="utf-8")
+            loaded = Settings.load(path)
+            self.assertEqual(loaded.speed, 1.0)
+            self.assertEqual(loaded.scale, 3.0)
+            self.assertFalse(loaded.chase)
+
+    def test_corrupt_file_gives_defaults(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "settings.json"
+            path.write_text("{not json", encoding="utf-8")
+            self.assertEqual(Settings.load(path), Settings())
+
+
+class SoundTests(unittest.TestCase):
+    def test_all_sounds_render_valid_wav(self):
+        for name in GENERATORS:
+            data = render_wav(name, 0.5)
+            with wave.open(io.BytesIO(data)) as w:
+                self.assertEqual(w.getframerate(), 22050)
+                self.assertGreater(w.getnframes(), 1000, name)
+
+
+@unittest.skipUnless(os.name == "nt", "Windows only")
+class ShortcutTests(unittest.TestCase):
+    def test_shortcut_points_at_the_app_with_logo(self):
+        import subprocess
+        from desktop_cat.shortcuts import create_shortcuts
+        with tempfile.TemporaryDirectory() as d:
+            lnk = create_shortcuts([Path(d)])[0]
+            self.assertTrue(lnk.exists())
+            out = subprocess.run(
+                ["powershell", "-NoProfile", "-Command",
+                 "$l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK);"
+                 "$l.TargetPath; $l.Arguments; $l.IconLocation"],
+                capture_output=True, text=True, env=dict(os.environ, LNK=str(lnk))).stdout
+            self.assertIn("python", out.lower())
+            self.assertIn("main.py", out)
+            self.assertIn("cat.ico", out)
+
+
+class QtSmokeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+        cls.qapp = QApplication.instance() or QApplication([])
+
+    def test_app_runs_every_behaviour(self):
+        from desktop_cat.app import DesktopCat
+        from desktop_cat.sprites import SpriteLibrary
+
+        with tempfile.TemporaryDirectory() as d:
+            settings = Settings(sound=False)
+            cat = DesktopCat(self.qapp, SpriteLibrary(ASSETS), settings, Path(d) / "s.json")
+            cat.start()
+            for action in (cat.pet, cat.feed, cat.play, cat.jump, cat.sit, cat.toggle_sleep, cat.toggle_sleep):
+                action()
+                for _ in range(20):
+                    cat._tick()
+            for scale in (0.75, 2.0, 1.0):
+                cat.set_scale(scale)
+                cat._tick()
+            cat.set_chase(True)
+            for _ in range(30):
+                cat._tick()
+            # drag across the screen and drop
+            from PySide6.QtCore import QPointF
+            cat._on_drag_started(QPointF(300, 200))
+            cat._on_drag_moved(QPointF(400, 250))
+            self.assertEqual(cat.brain.state, "carry")
+            cat._on_drag_finished(100.0, 0.0)
+            self.assertEqual(cat.brain.state, "fall")
+            cat.toggle_visible()
+            self.assertFalse(cat.window.isVisible())
+            cat.toggle_visible()
+            self.assertTrue(cat.window.isVisible())
+            self.assertEqual(cat._error_count, 0)
+            cat.context_menu.aboutToShow.emit()
+            for skin in SKINS:                     # switch through every cat live
+                cat.set_skin(skin["id"])
+                for _ in range(5):
+                    cat._tick()
+                self.assertEqual(cat.library.skin, skin["id"])
+            self.assertEqual(cat._error_count, 0)
+            cat.shutdown()
+            cat.window.close()
+            self.assertTrue((Path(d) / "s.json").exists())
+
+
+class PickerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+        cls.qapp = QApplication.instance() or QApplication([])
+
+    def test_picker_lists_all_cats_and_selects(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QKeyEvent
+        from PySide6.QtCore import QEvent
+        from desktop_cat.picker import CatPicker, available_skins
+        skins = available_skins(ASSETS)
+        dlg = CatPicker(ASSETS, skins, "tuxedo", ask_again=True)
+        self.assertEqual(len(dlg.cards), 5)
+        self.assertEqual(dlg.selected, "tuxedo")
+        dlg.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier))
+        self.assertEqual(dlg.selected, "siamese")
+        dlg.cards[0].clicked.emit("tabby")
+        self.assertEqual(dlg.selected, "tabby")
+        for card in dlg.cards:
+            card.tick(0.5)
+        self.assertFalse(dlg.dont_ask.isChecked())
+        dlg.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,22 @@
+[
+  {
+    "id": "tabby",
+    "name": "Grey Tabby"
+  },
+  {
+    "id": "orange",
+    "name": "Orange Tabby"
+  },
+  {
+    "id": "tuxedo",
+    "name": "Tuxedo"
+  },
+  {
+    "id": "siamese",
+    "name": "Siamese"
+  },
+  {
+    "id": "fluffy",
+    "name": "Fluffy Grey"
+  }
+]

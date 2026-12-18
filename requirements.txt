@@ -1,0 +1,2 @@
+# Runtime dependency (the Qt GUI toolkit). Everything else is the standard library.
+PySide6-Essentials>=6.6,<7

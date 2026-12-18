@@ -1,0 +1,7 @@
+-r requirements.txt
+# Packaging into DesktopCat.exe (build.bat installs this automatically)
+pyinstaller>=6.0
+# Only needed to re-slice the sprite sheet with tools/extract_sprites.py
+Pillow>=10.0
+numpy>=1.24
+scipy>=1.10

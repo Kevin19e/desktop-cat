@@ -1,0 +1,170 @@
+"""Tiny synthesized sound effects (no audio files, no extra dependencies).
+
+Sounds are generated on first use with the standard library and played with
+``winsound`` on a background thread, so the UI never blocks.  On systems
+without ``winsound`` the player silently does nothing.
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import math
+import queue
+import random
+import struct
+import threading
+import wave
+
+log = logging.getLogger(__name__)
+
+try:
+    import winsound
+except ImportError:  # not Windows
+    winsound = None
+
+RATE = 22050
+SOUNDS = ("meow", "purr", "crunch", "chirp", "hop")
+
+
+def _envelope(i: int, n: int, attack: float, release: float) -> float:
+    t = i / RATE
+    end = n / RATE
+    a = min(1.0, t / attack) if attack > 0 else 1.0
+    r = min(1.0, (end - t) / release) if release > 0 else 1.0
+    return max(0.0, a * r)
+
+
+def _meow() -> list[float]:
+    dur = 0.62
+    n = int(RATE * dur)
+    out, phase = [], 0.0
+    for i in range(n):
+        u = i / n
+        f0 = 430 + 330 * math.sin(math.pi * u ** 0.75) * (1 - 0.35 * u)
+        f0 += 9 * math.sin(2 * math.pi * 6 * i / RATE)
+        formant = 800 + 900 * math.sin(math.pi * min(1.0, u * 1.3))   # "mi-a-ow"
+        phase += 2 * math.pi * f0 / RATE
+        s = 0.0
+        for k in range(1, 8):
+            weight = math.exp(-((k * f0 - formant) / 650) ** 2) + 0.35 / k
+            s += weight * math.sin(k * phase)
+        out.append(s * _envelope(i, n, 0.05, 0.22))
+    return out
+
+
+def _purr() -> list[float]:
+    dur = 1.5
+    n = int(RATE * dur)
+    rng = random.Random(7)
+    out, lp = [], 0.0
+    for i in range(n):
+        t = i / RATE
+        lp += 0.05 * (rng.uniform(-1, 1) - lp)                  # rumbly noise
+        pulse = (0.5 + 0.5 * math.sin(2 * math.pi * 24 * t)) ** 3
+        breath = 0.65 + 0.35 * math.sin(2 * math.pi * 0.9 * t)
+        tone = 0.25 * math.sin(2 * math.pi * 110 * t) + 0.12 * math.sin(2 * math.pi * 165 * t)
+        out.append((lp * 6 + tone) * pulse * breath * _envelope(i, n, 0.2, 0.3))
+    return out
+
+
+def _crunch() -> list[float]:
+    rng = random.Random(3)
+    n = int(RATE * 0.42)
+    out = [0.0] * n
+    for start in (0.0, 0.14, 0.27):
+        s0 = int(start * RATE)
+        prev = 0.0
+        for j in range(int(0.07 * RATE)):
+            if s0 + j >= n:
+                break
+            noise = rng.uniform(-1, 1)
+            hp = noise - prev                                    # crispy high-pass
+            prev = noise
+            out[s0 + j] += hp * math.exp(-j / RATE * 55)
+    return out
+
+
+def _sweep(f_start: float, f_end: float, dur: float, harmonic: float) -> list[float]:
+    n = int(RATE * dur)
+    out, phase = [], 0.0
+    for i in range(n):
+        u = i / n
+        f = f_start + (f_end - f_start) * u * u
+        phase += 2 * math.pi * f / RATE
+        s = math.sin(phase) + harmonic * math.sin(2 * phase)
+        out.append(s * _envelope(i, n, 0.01, dur * 0.5))
+    return out
+
+
+GENERATORS = {
+    "meow": _meow,
+    "purr": _purr,
+    "crunch": _crunch,
+    "chirp": lambda: _sweep(700, 1500, 0.18, 0.3),
+    "hop": lambda: _sweep(260, 540, 0.13, 0.15),
+}
+
+
+def render_wav(name: str, volume: float) -> bytes:
+    samples = GENERATORS[name]()
+    peak = max(1e-9, max(abs(s) for s in samples))
+    gain = 0.9 * max(0.0, min(1.0, volume)) / peak
+    data = struct.pack(f"<{len(samples)}h", *(int(s * gain * 32767) for s in samples))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(data)
+    return buf.getvalue()
+
+
+class SoundPlayer:
+    """Plays one sound at a time on a worker thread; extra requests are dropped."""
+
+    def __init__(self, enabled: bool = True, volume: float = 0.55) -> None:
+        self.enabled = enabled
+        self.volume = volume
+        self._cache: dict[tuple[str, float], bytes] = {}
+        self._queue: queue.Queue[str | None] = queue.Queue(maxsize=1)
+        self._thread: threading.Thread | None = None
+        if winsound is None:
+            log.warning("winsound is not available; sounds are disabled")
+
+    @property
+    def available(self) -> bool:
+        return winsound is not None
+
+    def play(self, name: str) -> None:
+        if not (self.enabled and self.available) or name not in GENERATORS:
+            return
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name="sound", daemon=True)
+            self._thread.start()
+        try:
+            self._queue.put_nowait(name)
+        except queue.Full:
+            pass
+
+    def _run(self) -> None:
+        while True:
+            name = self._queue.get()
+            if name is None:
+                return
+            try:
+                key = (name, round(self.volume, 2))
+                data = self._cache.get(key)
+                if data is None:
+                    data = render_wav(name, self.volume)
+                    self._cache[key] = data
+                winsound.PlaySound(data, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+            except Exception:  # never let audio problems kill the thread
+                log.exception("Could not play sound %r", name)
+
+    def shutdown(self) -> None:
+        if self._thread is not None:
+            try:
+                self._queue.put_nowait(None)
+            except queue.Full:
+                pass
