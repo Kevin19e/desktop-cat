@@ -1,7 +1,7 @@
 name: Build
 
-# Tests every push. Pushing a version tag (e.g. v1.0.1) also builds
-# DesktopCat.exe and attaches DesktopCat-windows.zip to that GitHub release.
+# Tests every push on Windows and macOS. Pushing a version tag (e.g. v1.1.0) also builds
+# the apps and attaches DesktopCat-windows.zip and the macOS zips to that GitHub release.
 on:
   push:
     branches: [main]
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,13 +51,78 @@ jobs:
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          gh release view $tag 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "Desktop Cat $tag" --generate-notes
-          }
-          gh release upload $tag DesktopCat-windows.zip --clobber
+          tag="${{ github.ref_name }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Desktop Cat $tag" --generate-notes || true
+          gh release upload "$tag" DesktopCat-windows.zip --clobber
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest       # Apple Silicon (M1 and newer)
+            zip: DesktopCat-mac-apple-silicon.zip
+          - runner: macos-15-intel     # Intel Macs
+            zip: DesktopCat-mac-intel.zip
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt "pyinstaller>=6.0" Pillow
+
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Build app
+        # Pillow lets PyInstaller turn the PNG logo into the .icns app icon
+        run: >
+          python -m PyInstaller --noconfirm --clean --windowed --onedir
+          --name DesktopCat --icon assets/icons/cat.png
+          --osx-bundle-identifier io.github.kevin19e.desktopcat
+          --add-data "assets:assets" main.py
+
+      - name: Smoke test the built app
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          dist/DesktopCat.app/Contents/MacOS/DesktopCat --reset &
+          pid=$!
+          sleep 10
+          kill -0 "$pid" || { echo "The app exited early"; cat "$HOME/Library/Application Support/DesktopCat/logs/"*.log; exit 1; }
+          kill "$pid"
+          cat "$HOME/Library/Application Support/DesktopCat/logs/"*.log
+          ! grep -E "ERROR|CRITICAL" "$HOME/Library/Application Support/DesktopCat/logs/"*.log
+
+      - name: Package
+        run: |
+          mkdir -p package
+          ditto dist/DesktopCat.app package/DesktopCat.app
+          cp README.md package/README.md
+          ditto -c -k --sequesterRsrc package "${{ matrix.zip }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.zip }}
+          path: ${{ matrix.zip }}
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ github.ref_name }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Desktop Cat $tag" --generate-notes || true
+          gh release upload "$tag" "${{ matrix.zip }}" --clobber

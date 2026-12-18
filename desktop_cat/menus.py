@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QPixmap
@@ -44,6 +45,7 @@ class Controls:
         self.show_hide = act("Hide cat", cat.toggle_visible)
         self.reset = act("Bring cat back to screen", cat.reset_position)
         self.shortcut = act("Create shortcut (one-click on/off)", cat.create_shortcuts)
+        self.shortcut.setVisible(sys.platform == "win32")   # Windows shortcuts only
         self.change_cat = act("Change cat…", cat.change_cat, "emote_meow")
         self.open_logs = act("Open log folder", cat.open_log_folder)
         self.quit = act("Exit", cat.quit)

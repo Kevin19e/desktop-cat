@@ -496,10 +496,14 @@ def run(argv: list[str]) -> int:
         holder["cat"] = cat
         cat.start()
         if not settings.welcomed and cat.tray is not None:
-            cat.notify(APP_DISPLAY_NAME,
-                       "Your cat is on! Open Desktop Cat again to turn it off.\n"
+            if sys.platform == "win32":
+                tip = ("Your cat is on! Open Desktop Cat again to turn it off.\n"
                        "Tip: right-click the cat → Create shortcut, then pin it to the "
                        "taskbar for a one-click on/off button.")
+            else:
+                tip = ("Your cat is on! Right-click it for options, or use the cat icon "
+                       "in the menu bar to hide it or quit.")
+            cat.notify(APP_DISPLAY_NAME, tip)
             settings.welcomed = True
             settings.save(path)
     except Exception:

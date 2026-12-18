@@ -2,4 +2,4 @@
 
 APP_NAME = "DesktopCat"
 APP_DISPLAY_NAME = "Desktop Cat"
-__version__ = "1.0.0"
+__version__ = "1.1.0"

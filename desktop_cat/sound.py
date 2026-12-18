@@ -1,8 +1,9 @@
 """Tiny synthesized sound effects (no audio files, no extra dependencies).
 
-Sounds are generated on first use with the standard library and played with
-``winsound`` on a background thread, so the UI never blocks.  On systems
-without ``winsound`` the player silently does nothing.
+Sounds are generated on first use with the standard library and played on a
+background thread, so the UI never blocks: with ``winsound`` on Windows,
+``afplay`` on macOS and ``paplay``/``aplay`` on Linux.  If none of these is
+available the player silently does nothing.
 """
 
 from __future__ import annotations
@@ -12,9 +13,14 @@ import logging
 import math
 import queue
 import random
+import shutil
 import struct
+import subprocess
+import sys
+import tempfile
 import threading
 import wave
+from pathlib import Path
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +31,18 @@ except ImportError:  # not Windows
 
 RATE = 22050
 SOUNDS = ("meow", "purr", "crunch", "chirp", "hop")
+
+
+def find_backend() -> str | None:
+    """How this system plays a WAV: "winsound", or the path of a command-line player."""
+    if winsound is not None:
+        return "winsound"
+    candidates = ("afplay",) if sys.platform == "darwin" else ("paplay", "aplay")
+    for name in candidates:
+        path = shutil.which(name)
+        if path:
+            return path
+    return None
 
 
 def _envelope(i: int, n: int, attack: float, release: float) -> float:
@@ -127,14 +145,16 @@ class SoundPlayer:
         self.enabled = enabled
         self.volume = volume
         self._cache: dict[tuple[str, float], bytes] = {}
+        self._files: dict[tuple[str, float], Path] = {}
         self._queue: queue.Queue[str | None] = queue.Queue(maxsize=1)
         self._thread: threading.Thread | None = None
-        if winsound is None:
-            log.warning("winsound is not available; sounds are disabled")
+        self.backend = find_backend()
+        if self.backend is None:
+            log.warning("No audio player found; sounds are disabled")
 
     @property
     def available(self) -> bool:
-        return winsound is not None
+        return self.backend is not None
 
     def play(self, name: str) -> None:
         if not (self.enabled and self.available) or name not in GENERATORS:
@@ -158,9 +178,24 @@ class SoundPlayer:
                 if data is None:
                     data = render_wav(name, self.volume)
                     self._cache[key] = data
-                winsound.PlaySound(data, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+                if self.backend == "winsound":
+                    winsound.PlaySound(data, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+                else:
+                    subprocess.run([self.backend, str(self._wav_file(key, data))], timeout=15,
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except Exception:  # never let audio problems kill the thread
                 log.exception("Could not play sound %r", name)
+
+    def _wav_file(self, key: tuple[str, float], data: bytes) -> Path:
+        """Command-line players need a file; each sound/volume is written once per run."""
+        path = self._files.get(key)
+        if path is None or not path.exists():
+            folder = Path(tempfile.gettempdir()) / "DesktopCat-sounds"
+            folder.mkdir(exist_ok=True)
+            path = folder / f"{key[0]}-{int(key[1] * 100)}.wav"
+            path.write_bytes(data)
+            self._files[key] = path
+        return path
 
     def shutdown(self) -> None:
         if self._thread is not None:

@@ -4,6 +4,7 @@ import io
 import json
 import os
 import struct
+import sys
 import tempfile
 import unittest
 import wave
@@ -91,6 +92,28 @@ class SoundTests(unittest.TestCase):
                 self.assertEqual(w.getframerate(), 22050)
                 self.assertGreater(w.getnframes(), 1000, name)
 
+    @unittest.skipUnless(sys.platform in ("win32", "darwin"), "Windows and macOS always have a player")
+    def test_player_found_on_windows_and_mac(self):
+        from desktop_cat.sound import SoundPlayer
+        player = SoundPlayer(enabled=False)
+        self.assertTrue(player.available)
+        self.assertEqual(player.backend == "winsound", sys.platform == "win32")
+
+    def test_command_line_players_get_a_wav_file(self):
+        from desktop_cat.sound import SoundPlayer
+        player = SoundPlayer(enabled=False)
+        path = player._wav_file(("hop", 0.5), render_wav("hop", 0.5))
+        with wave.open(str(path)) as w:
+            self.assertEqual(w.getframerate(), 22050)
+
+
+class PlatformTests(unittest.TestCase):
+    def test_settings_live_in_the_usual_place(self):
+        from desktop_cat.paths import user_data_dir
+        folder = str(user_data_dir())
+        expected = {"win32": "DesktopCat", "darwin": "Library/Application Support/DesktopCat"}
+        self.assertTrue(folder.replace("\\", "/").endswith(expected.get(sys.platform, ".config/DesktopCat")), folder)
+
 
 @unittest.skipUnless(os.name == "nt", "Windows only")
 class ShortcutTests(unittest.TestCase):
@@ -147,6 +170,7 @@ class QtSmokeTests(unittest.TestCase):
             self.assertTrue(cat.window.isVisible())
             self.assertEqual(cat._error_count, 0)
             cat.context_menu.aboutToShow.emit()
+            self.assertEqual(cat.controls.shortcut.isVisible(), sys.platform == "win32")
             for skin in SKINS:                     # switch through every cat live
                 cat.set_skin(skin["id"])
                 for _ in range(5):

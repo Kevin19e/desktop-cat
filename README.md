@@ -1,7 +1,7 @@
 # Desktop Cat
 
-A small pixel cat that lives on your Windows desktop. It walks and runs along
-the taskbar, sits, looks around, plays with a ball of yarn, naps, follows your
+A small pixel cat that lives on your **Windows or Mac** desktop. It walks and runs along
+the taskbar (or above the Dock), sits, looks around, plays with a ball of yarn, naps, follows your
 mouse if you want it to, and purrs when you pet it.
 
 **Five cats to choose from:** Grey Tabby, Orange Tabby, Tuxedo, Siamese and
@@ -21,6 +21,8 @@ this repo.
 ---
 
 ## Download and play (no Python needed)
+
+### Windows
 
 1. Open the **[Releases](../../releases/latest)** page and download
    **`DesktopCat-windows.zip`**.
@@ -50,20 +52,49 @@ tray menu also works.)
 To remove it, turn it off and delete the folder (and optionally
 `%APPDATA%\DesktopCat`).
 
+### Mac
+
+1. Open the **[Releases](../../releases/latest)** page and download the zip for
+   your Mac:
+   - **`DesktopCat-mac-apple-silicon.zip`** for Macs with an Apple chip (M1 or
+     newer), or
+   - **`DesktopCat-mac-intel.zip`** for older Intel Macs.
+
+   Not sure? Apple menu → **About This Mac**: "Chip: Apple M…" means Apple
+   chip.
+2. Double-click the zip to unpack it, then drag **DesktopCat** into your
+   **Applications** folder.
+3. Open DesktopCat. The first time, macOS blocks it because the app isn't
+   signed with a paid Apple developer account. Click **Done**, then open
+   **System Settings → Privacy & Security**, scroll down and click
+   **Open Anyway** next to DesktopCat. (On macOS 14 and older: right-click the
+   app → **Open** → **Open**.) You only need to do this once.
+4. **Pick your cat** and press **Start**.
+
+**On and off on a Mac:** use the cat icon in the **menu bar** (top right):
+**Hide cat** / **Show cat**, or **Exit** to turn it off. Right-clicking the cat
+has the same options, and **Quit** in the Dock works too. To start the cat when
+you log in: **System Settings → General → Login Items** → add DesktopCat.
+
+The Mac version is built and tested automatically on GitHub's Mac machines.
+If something looks wrong on your Mac, please open an issue.
+
 ---
 
 ## Running from source
 
-### Option 1: run.bat (easiest)
+### Option 1: run.bat / run.sh (easiest)
 
 1. Install **Python 3.10 or newer** from <https://www.python.org/downloads/>.
    During setup, tick **"Add python.exe to PATH"**.
-2. Double-click **`run.bat`**.
+2. **Windows:** double-click **`run.bat`**. **Mac/Linux:** open Terminal in
+   this folder and run **`./run.sh`**.
 
 The first start creates a private environment in `.venv` and downloads PySide6
 (about 70 MB, needs internet once). Later starts are instant. The cat appears
-above the taskbar, and a cat icon appears in the system tray (you may have to
-click the `^` arrow next to the clock to see it).
+above the taskbar (Windows) or the Dock (Mac), and a cat icon appears in the
+system tray (Windows: you may have to click the `^` arrow next to the clock) or
+the menu bar (Mac).
 
 ### Option 2: manually
 
@@ -71,6 +102,14 @@ click the `^` arrow next to the clock to see it).
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\pythonw main.py
+```
+
+On a Mac or Linux:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py
 ```
 
 Command-line options: `--debug` (verbose log), `--reset` (ignore saved
@@ -91,6 +130,10 @@ The exe needs no Python installation on the target PC.
 
 To start the cat with Windows, press `Win+R`, type `shell:startup`, and put a
 shortcut to `run.bat` or `DesktopCat.exe` in that folder.
+
+The Mac app (`DesktopCat.app`) is built by GitHub Actions on a Mac; see
+`.github/workflows/build.yml` for the PyInstaller command if you want to build
+it yourself.
 
 ---
 
@@ -135,10 +178,15 @@ work.
 ## Settings and logs
 
 Settings (including the cat's last position) are saved automatically to
-`%APPDATA%\DesktopCat\settings.json`. Delete that file, or start with
-`--reset`, to go back to defaults.
+`settings.json` in:
 
-Logs are written to `%APPDATA%\DesktopCat\logs\desktop_cat.log` (rotating,
+- Windows: `%APPDATA%\DesktopCat`
+- Mac: `~/Library/Application Support/DesktopCat`
+- Linux: `~/.config/DesktopCat`
+
+Delete that file, or start with `--reset`, to go back to defaults.
+
+Logs are written to `logs/desktop_cat.log` in the same folder (rotating,
 max ~2 MB). Use **Open log folder** in the tray menu. If the app ever reports
 an error, that file has the details.
 
@@ -254,8 +302,8 @@ desktop_cat/
   effects.py               hearts, sparkles, Zzz, "!"
   menus.py                 right-click menu and system tray
   picker.py                "Choose your cat" window
-  shortcuts.py             Desktop/Start-menu shortcut (for one-click on/off)
-  sound.py                 synthesized sounds, played on a background thread
+  shortcuts.py             Desktop/Start-menu shortcut (Windows, one-click on/off)
+  sound.py                 synthesized sounds (winsound / afplay / paplay)
   settings.py              JSON settings with validation
   paths.py                 asset/settings/log locations (works in the .exe too)
   logging_setup.py         rotating log file and crash logging
@@ -263,6 +311,8 @@ assets/                    processed sprites, props, icons (generated)
 tools/extract_sprites.py   sprite sheet slicer
 tools/make_demo.py         renders the demo videos/GIF (needs ffmpeg)
 tests/                     unit and headless Qt smoke tests
+run.bat, run.sh            start from source (Windows / Mac and Linux)
+build.bat                  build the Windows exe
 cat_sprite_sheet.png       grey tabby sheet
 sheets/                    orange, tuxedo, siamese, fluffy sheets
 logo.png                   cat-face logo (app, tray and exe icon)
@@ -281,6 +331,9 @@ about **80 MB RAM** and about **2% of one CPU core** while walking.
 ```powershell
 .venv\Scripts\python -m unittest discover -s tests -t .
 ```
+
+(Mac/Linux: `.venv/bin/python -m unittest discover -s tests -t .`) GitHub
+Actions runs them on Windows and macOS for every push.
 
 These cover the behaviour state machine (including an hour of simulated
 wandering that stays on screen), drag and drop, cursor chasing, sleep and
@@ -302,7 +355,11 @@ five cats.
 - **The cat hides behind a full-screen game or video:** that is intended. The
   cat stays above normal windows and taskbar-level windows, and comes back to
   the top every few seconds.
-- **Anything else:** run `run.bat --debug` and look at the log file (tray
+- **Mac: the cat isn't shown over a full-screen app:** full-screen apps get their
+  own Space on macOS; the cat stays on your normal desktop.
+- **Mac: "DesktopCat can't be opened":** see step 3 of the Mac download steps
+  (Privacy & Security → Open Anyway).
+- **Anything else:** run `run.bat --debug` (or `./run.sh --debug`) and look at the log file (tray
   menu → Open log folder).
 
 ---

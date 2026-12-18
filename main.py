@@ -34,7 +34,8 @@ def main() -> int:
     except ImportError as exc:
         log.critical("Missing dependency: %s", exc)
         _fatal_dialog(f"A required package is missing:\n{exc}\n\n"
-                      "Run run.bat (it installs everything) or: pip install -r requirements.txt")
+                      "Run run.bat (Windows) or ./run.sh (macOS/Linux), which install everything,\n"
+                      "or: pip install -r requirements.txt")
         return 1
     try:
         return run(sys.argv)

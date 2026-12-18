@@ -22,8 +22,14 @@ def assets_dir() -> Path:
 
 
 def user_data_dir() -> Path:
-    """Per-user folder for settings and logs (``%APPDATA%\\DesktopCat``)."""
-    base = os.environ.get("APPDATA") or str(Path.home() / ".config")
+    """Per-user folder for settings and logs: ``%APPDATA%\\DesktopCat`` on Windows,
+    ``~/Library/Application Support/DesktopCat`` on macOS, ``~/.config/DesktopCat`` elsewhere."""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    elif sys.platform == "darwin":
+        base = str(Path.home() / "Library" / "Application Support")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
     path = Path(base) / APP_NAME
     path.mkdir(parents=True, exist_ok=True)
     return path
