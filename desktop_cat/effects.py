@@ -89,7 +89,8 @@ class Effects:
 
     @staticmethod
     def _text(painter: QPainter, text: str, x: float, y: float, size: float, color: QColor) -> None:
-        font = QFont("Segoe UI", 1)
+        font = QFont()
+        font.setFamilies(["Segoe UI", "Helvetica Neue", "Arial", "DejaVu Sans"])  # Windows, Mac, Linux
         font.setPixelSize(max(6, round(size)))
         font.setBold(True)
         path = QPainterPath()
