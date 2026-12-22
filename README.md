@@ -165,15 +165,32 @@ it yourself.
 | Tray icon **left-click** | Show / hide the cat |
 | Tray icon **right-click** | Tray menu |
 
-**Right-click menu:** Pet, Feed, Play with yarn, Jump, Climb a window, Sit, Go to
-sleep / Wake up, Change cat…, Follow cursor, Wander around, Climb windows by itself,
-Stay on the taskbar (gravity), Animation speed, Cat size, Sound, More (Start with
-Windows, Hide during full-screen apps, Tell me about new versions), Create shortcut (one-click on/off), Hide cat, Exit.
+**What should it do?** The top of the right-click menu has three modes:
 
-**Tray menu:** Show/Hide cat, Sleep/Wake, Pet, Feed, Play, Change cat…,
-Follow cursor, Wander around, Gravity, Animation speed (0.5x–2x), Cat size
-(0.75x–2x), Sound (on/off, volume, test), Create shortcut, Bring cat back to
-screen, Open log folder, Exit.
+| Mode | What the cat does |
+|---|---|
+| **Walk around** | Walks, runs, plays and climbs by itself |
+| **Stay here** | Stays where you put it: sits, looks around and naps |
+| **Follow the mouse** | Walks (or runs) to the mouse pointer and sits beside it |
+
+**Name your cat…** gives each of the five cats its own name.
+
+**Friendship:** petting, feeding, playing and focusing together make you better
+friends, from *New friends* to *Inseparable*. It grows a little every day (at most
+40 points), each cat counts separately, and good friends sometimes show you a heart
+by themselves. The menu shows how close you are.
+
+**Focus timer:** choose 15, 25 or 50 minutes. The cat naps next to you while you
+work, then wakes up and tells you to take a break.
+
+**Right-click menu:** name and friendship, the three modes, Pet, Feed, Play with
+yarn, Jump, Climb a window, Sit, Go to sleep / Wake up, Focus timer, Change cat…,
+Name your cat…, Climb windows by itself, Stay on the taskbar (gravity), Animation
+speed, Cat size, Sound, More (Start with Windows, Hide during full-screen apps, Tell
+me about new versions), Create shortcut (one-click on/off), Hide cat, Exit.
+
+**Tray menu:** the same, without Jump, Climb and Sit, plus Bring cat back to screen
+and Open log folder.
 
 **On its own** the cat idles (breathing and blinking), sits, looks around,
 walks or runs to random spots, plays with yarn and does little hops. It gets
@@ -182,13 +199,13 @@ stretch. Feeding, petting or playing with a sleeping cat wakes it first.
 
 **Climbing (Windows only for now):** the cat needs a window with a visible top edge
 and room above it. A maximised window has neither, so then it stays on the
-taskbar. It climbs by itself only while **Wander around** is on; **Climb a
+taskbar. It climbs by itself only in **Walk around** mode; **Climb a
 window** in the menu always works.
 
 **Full-screen apps:** the cat steps aside for films, games and slides, and comes
 back afterwards (Windows; can be switched off under **More**).
 
-**Follow cursor:** the cat walks (or runs, if you're far away) toward the mouse
+**Follow the mouse:** the cat walks (or runs, if you're far away) toward the mouse
 pointer, then sits beside it looking up. It stops next to the pointer, never on
 top of it, so it doesn't block your clicks.
 
@@ -215,7 +232,7 @@ work.
 
 ## Settings and logs
 
-Settings (including the cat's last position) are saved automatically to
+Settings (including the cats' names, your friendship and the last position) are saved automatically to
 `settings.json` in:
 
 - Windows: `%APPDATA%\DesktopCat`
@@ -337,6 +354,7 @@ desktop_cat/
   app.py                   controller: timer loop, screens, drag, commands
   behavior.py              the cat's brain: state machine (no Qt, unit tested)
   personality.py           what makes each cat different
+  friendship.py            names and friendship (same rules on every device)
   surroundings.py          window edges, full-screen apps, idle time
   updates.py               "is there a newer version?"
   animation.py             frame sequences and timings
@@ -350,8 +368,11 @@ desktop_cat/
   settings.py              JSON settings with validation
   paths.py                 asset/settings/log locations (works in the .exe too)
   logging_setup.py         rotating log file and crash logging
-assets/                    processed sprites, props, icons (generated)
+assets/                    processed sprites, props, icons (generated), used by all versions
+android/                   the Android app (Kotlin)
+ios/                       the iPhone app, widgets and stickers (Swift)
 tools/extract_sprites.py   sprite sheet slicer
+tools/make_ios_assets.py   iPhone icon and Messages stickers
 tools/make_demo.py         renders the demo videos/GIF (needs ffmpeg)
 tests/                     unit and headless Qt smoke tests
 run.bat, run.sh            start from source (Windows / Mac and Linux)
@@ -399,7 +420,7 @@ five cats.
 - **The cat vanishes during a full-screen game or video:** that is intended. It
   comes back when you leave full screen. Switch it off with **More → Hide during
   full-screen apps**.
-- **The cat never climbs:** check that **Wander around** and **Climb windows by
+- **The cat never climbs:** check that **Walk around** and **Climb windows by
   itself** are on, and that a window is open that isn't maximised.
 - **Mac: the cat isn't shown over a full-screen app:** full-screen apps get their
   own Space on macOS; the cat stays on your normal desktop.
