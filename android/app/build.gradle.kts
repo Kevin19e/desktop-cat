@@ -10,8 +10,18 @@ android {
         applicationId = "io.github.kevin19e.desktopcat"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
+    }
+    // The key is not in this repo. GitHub signs releases with a hidden copy of it.
+    System.getenv("KEYSTORE")?.let { key ->
+        signingConfigs.create("release") {
+            storeFile = file(key)
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "desktopcat"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

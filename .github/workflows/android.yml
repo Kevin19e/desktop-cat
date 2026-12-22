@@ -1,9 +1,12 @@
 name: Android
 
-# Builds the Android app, runs its unit tests, and tries it on a virtual phone.
+# Builds the Android app, runs its unit tests, and tries it on virtual phones.
+# A tag like android-v1.0.0 does the same with the signed release version, and then prepares
+# a draft release with DesktopCat-android.apk.
 on:
   push:
     branches: [main, android, ios]
+    tags: ["android-v*"]
     paths: ["android/**", "assets/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
@@ -31,6 +34,21 @@ jobs:
 
       - name: Package
         run: cp android/app/build/outputs/apk/debug/app-debug.apk DesktopCat-android-test.apk
+
+      - name: Signed release version
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          export KEYSTORE="$RUNNER_TEMP/key.p12"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+          gradle --no-daemon lintVitalRelease assembleRelease
+          rm "$KEYSTORE"
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/3* | tail -1)/apksigner
+          "$signer" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk ../DesktopCat-android-test.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -79,3 +97,21 @@ jobs:
           path: |
             shots
             emulator.log
+
+  draft:
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    needs: phone                     # only what passed on every virtual phone
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: DesktopCat-android-test
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv DesktopCat-android-test.apk DesktopCat-android.apk
+          gh release create "$GITHUB_REF_NAME" DesktopCat-android.apk --draft --latest=false \
+            --title "Desktop Cat for Android ${GITHUB_REF_NAME#android-v}" --notes-file android/RELEASE.md
