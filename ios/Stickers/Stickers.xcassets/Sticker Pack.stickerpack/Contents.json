@@ -1,0 +1,101 @@
+{
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "grid-size": "regular"
+  },
+  "stickers": [
+    {
+      "filename": "tabby-hello.sticker"
+    },
+    {
+      "filename": "orange-hello.sticker"
+    },
+    {
+      "filename": "tuxedo-hello.sticker"
+    },
+    {
+      "filename": "siamese-hello.sticker"
+    },
+    {
+      "filename": "fluffy-hello.sticker"
+    },
+    {
+      "filename": "tabby-purr.sticker"
+    },
+    {
+      "filename": "orange-purr.sticker"
+    },
+    {
+      "filename": "tuxedo-purr.sticker"
+    },
+    {
+      "filename": "siamese-purr.sticker"
+    },
+    {
+      "filename": "fluffy-purr.sticker"
+    },
+    {
+      "filename": "tabby-sleep.sticker"
+    },
+    {
+      "filename": "orange-sleep.sticker"
+    },
+    {
+      "filename": "tuxedo-sleep.sticker"
+    },
+    {
+      "filename": "siamese-sleep.sticker"
+    },
+    {
+      "filename": "fluffy-sleep.sticker"
+    },
+    {
+      "filename": "tabby-play.sticker"
+    },
+    {
+      "filename": "orange-play.sticker"
+    },
+    {
+      "filename": "tuxedo-play.sticker"
+    },
+    {
+      "filename": "siamese-play.sticker"
+    },
+    {
+      "filename": "fluffy-play.sticker"
+    },
+    {
+      "filename": "tabby-run.sticker"
+    },
+    {
+      "filename": "orange-run.sticker"
+    },
+    {
+      "filename": "tuxedo-run.sticker"
+    },
+    {
+      "filename": "siamese-run.sticker"
+    },
+    {
+      "filename": "fluffy-run.sticker"
+    },
+    {
+      "filename": "tabby-caught.sticker"
+    },
+    {
+      "filename": "orange-caught.sticker"
+    },
+    {
+      "filename": "tuxedo-caught.sticker"
+    },
+    {
+      "filename": "siamese-caught.sticker"
+    },
+    {
+      "filename": "fluffy-caught.sticker"
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+name: iPhone
+
+# Builds the iPhone app and tries it on virtual iPhones.
+on:
+  push:
+    branches: [main, ios]
+    paths: ["ios/**", "assets/**", "android/app/src/main/res/raw/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, phone: iPhone 17 Pro, os: "26.5", name: new }
+          - { runner: macos-15, phone: iPhone 16 Pro, os: "18.6", name: ios18 }
+          - { runner: macos-15, phone: iPhone SE (3rd generation), os: "18.6", name: small }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    name: phone (${{ matrix.name }})
+    env:
+      TEST_RUNNER_SHOTS: ${{ github.workspace }}/shots
+      WHERE: platform=iOS Simulator,name=${{ matrix.phone }},OS=${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Build
+        working-directory: ios
+        run: |
+          mkdir -p ../shots && xcodegen
+          set -o pipefail
+          xcodebuild build-for-testing -scheme DesktopCat -destination "$WHERE" -derivedDataPath build 2>&1 | tee ../shots/build.log | grep -E "error:|warning: |BUILD|\*\*" | sort -u || (tail -30 ../shots/build.log; exit 1)
+      - name: Unit tests
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -scheme DesktopCat -destination "$WHERE" -derivedDataPath build -only-testing:DesktopCatTests 2>&1 | grep -E "error:|Test Case.*(passed|failed|skipped)|\*\*|Executed"
+      - name: Use the app
+        working-directory: ios
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -scheme DesktopCat -destination "$WHERE" -derivedDataPath build -only-testing:DesktopCatUITests 2>&1 | grep -E "error:|Test Case.*(passed|failed|skipped)|Test skipped|\*\*|Executed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-${{ matrix.name }}
+          path: shots
+
+  package:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Build for real iPhones (not signed yet)
+        working-directory: ios
+        run: |
+          xcodegen
+          xcodebuild build -scheme DesktopCat -configuration Release -destination "generic/platform=iOS" -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/DesktopCat.app Payload/
+          find Payload -name "*.appex"
+          zip -qry ../DesktopCat-iphone-unsigned.ipa Payload && ls -la ../*.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesktopCat-iphone-unsigned
+          path: DesktopCat-iphone-unsigned.ipa
