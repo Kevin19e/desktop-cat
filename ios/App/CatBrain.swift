@@ -249,8 +249,8 @@ final class CatBrain {
         guard state == .carry else { return }
         if y < w.floor - 1 {
             fall()
-            vx = min(max(speedX, -900 * w.unit), 900 * w.unit) * 0.6
-            vy = min(max(speedY, -900 * w.unit), 300 * w.unit) * 0.6
+            vx = min(max(speedX.isFinite ? speedX : 0, -900 * w.unit), 900 * w.unit) * 0.6
+            vy = min(max(speedY.isFinite ? speedY : 0, -900 * w.unit), 300 * w.unit) * 0.6
         } else {
             land()
         }
@@ -261,6 +261,10 @@ final class CatBrain {
     func update(_ seconds: Double, _ w: World) {
         let dt = min(max(seconds, 0), 0.25)
         world = w
+        if !x.isFinite || !y.isFinite {                    // never lose the cat, whatever went wrong
+            place((w.left + w.right) / 2, w.floor)
+            land()
+        }
         anim.update(dt)
         timer += dt
         effectTimer += dt

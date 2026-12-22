@@ -49,7 +49,15 @@ read -r x y <<< "$(middle)"
 adb shell input swipe $x $y 500 900 1500 & sleep 1.2; shot 06-carry; wait; sleep 0.2; shot 07-fall; sleep 3
 W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); H=${W#*x}
 check "fell to the bottom ($(cat_box) of $W)" '[ "$(cat_box | cut -d" " -f4)" -gt $((H * 85 / 100)) ]'
-hold() { read -r x y <<< "$(middle)"; adb shell input swipe $x $y $x $y 900; sleep 0.7; }
+hold() {   # wait until it sits still; if it ran away all the same, try again
+  local n a
+  for n in 1 2 3 4 5 6; do
+    a=$(middle); sleep 0.4; [ "$a" = "$(middle)" ] || { sleep 1; continue; }
+    read -r x y <<< "$a"; adb shell input swipe $x $y $x $y 900; sleep 0.7
+    [ -n "$(menu_box)" ] && return
+    adb shell input keyevent KEYCODE_HOME; sleep 2
+  done
+}
 hold; shot 08-menu
 check "holding opens the menu" '[ -n "$(menu_box)" ]'
 tap_menu 1 1; sleep 1.5; shot 09-feed

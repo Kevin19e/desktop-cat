@@ -57,6 +57,18 @@ final class CatBrainTests: XCTestCase {
         XCTAssertEqual(brain.y, 350)
     }
 
+    func testASpeedThatIsNotANumberDoesNotLoseTheCat() {
+        for (x, y) in [(Double.nan, 0), (0, Double.nan), (Double.infinity, -Double.infinity)] {
+            let brain = cat()
+            brain.pickUp()
+            brain.carry(to: 100, 90)
+            brain.letGo(x, y, room)
+            run(brain, 3)
+            XCTAssert(brain.x >= 0 && brain.x <= room.right, "\(x) \(y): \(brain.x)")
+            XCTAssertEqual(brain.y, 350)
+        }
+    }
+
     func testPettingWakesItAndTuxedoHasEnough() {
         let brain = cat(.tuxedo)
         brain.sleep()

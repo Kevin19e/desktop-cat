@@ -247,8 +247,9 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
         if (state != State.CARRY) return
         if (w.gravity && y < w.floor - 1) {
             fall()
-            vx = speedX.coerceIn(-900 * w.unit, 900 * w.unit) * 0.6
-            vy = speedY.coerceIn(-900 * w.unit, 300 * w.unit) * 0.6
+            // Android sometimes measures a speed that is not a number
+            vx = (if (speedX.isFinite()) speedX else 0.0).coerceIn(-900 * w.unit, 900 * w.unit) * 0.6
+            vy = (if (speedY.isFinite()) speedY else 0.0).coerceIn(-900 * w.unit, 300 * w.unit) * 0.6
         } else {
             land()
         }
@@ -258,6 +259,11 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
     fun update(seconds: Double, w: World) {
         val dt = seconds.coerceIn(0.0, MAX_DT)
         world = w
+        if (!x.isFinite() || !y.isFinite()) {        // never lose the cat, whatever went wrong
+            x = (w.left + w.right) / 2
+            y = w.floor
+            land()
+        }
         anim.update(dt)
         timer += dt
         effectTimer += dt

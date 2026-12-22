@@ -117,6 +117,23 @@ class CatBrainTest {
         assertEquals(2300.0, brain.y, 0.0)
     }
 
+    @Test fun aSpeedThatIsNotANumberDoesNotLoseTheCat() {
+        for ((sx, sy) in listOf(Double.NaN to 0.0, 0.0 to Double.NaN, Double.NaN to Double.NaN, Double.POSITIVE_INFINITY to Double.NEGATIVE_INFINITY)) {
+            val brain = cat()
+            brain.pickUp()
+            brain.carryTo(400.0, 900.0)
+            brain.letGo(sx, sy, phone)
+            brain.run(3.0)
+            assertTrue("$sx $sy: ${brain.x}", brain.x in phone.left..phone.right)
+            assertEquals(2300.0, brain.y, 0.0)
+        }
+        val lost = cat()
+        lost.pickUp()
+        lost.carryTo(Double.NaN, Double.NaN)
+        lost.run(1.0)
+        assertTrue(lost.x in phone.left..phone.right)
+    }
+
     @Test fun withoutGravityItStaysWhereYouPutIt() {
         val floating = phone.copy(gravity = false, wander = false)
         val brain = cat()
