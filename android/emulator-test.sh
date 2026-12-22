@@ -69,10 +69,12 @@ check "survives the screen going off" '[ -n "$(cat_box)" ]'
 # sideways: hidden; back: visible
 adb shell settings put system accelerometer_rotation 0
 adb shell am start -W -n $PKG/.MainActivity > /dev/null
-adb shell settings put system user_rotation 1; sleep 4; shot 13-sideways
-check "hidden while sideways" '[ -z "$(cat_box)" ]'
-adb shell settings put system user_rotation 0; sleep 4
-check "back when upright" '[ -n "$(cat_box)" ]'
+for turn in 1 2 3; do
+  adb shell settings put system user_rotation 1; sleep 4; [ $turn = 1 ] && shot 13-sideways
+  check "hidden while sideways ($turn)" '[ -z "$(cat_box)" ]'
+  adb shell settings put system user_rotation 0; sleep 4
+  check "back when upright ($turn)" '[ -n "$(cat_box)" ]'
+done
 
 # power use while the cat sleeps
 pid=$(adb shell pidof $PKG)

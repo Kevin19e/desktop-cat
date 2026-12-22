@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -61,6 +62,19 @@ class CatService : Service() {
     private var lastTick = 0L
     private var screenOffAt = 0L
     private val tick = Runnable { tick() }
+    private val turned = Runnable {
+        measureScreen()
+        resume()
+    }
+
+    // The service hears that the phone was turned before its windows know their new size,
+    // so listen to the windows too (and look once more a moment later, for Android 11).
+    private val windowEvents = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) = screenTurned()
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = Unit
+    }
 
     private val screenEvents = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -114,6 +128,7 @@ class CatService : Service() {
                 addAction(Intent.ACTION_USER_PRESENT)
             },
         )
+        ui.registerComponentCallbacks(windowEvents)
         running = true
         resume()
         brain.welcomeBack()
@@ -133,8 +148,10 @@ class CatService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(turned)
         if (running) {
             running = false
+            ui.unregisterComponentCallbacks(windowEvents)
             unregisterReceiver(screenEvents)
             closeMenu()
             hideEffects()
@@ -147,10 +164,15 @@ class CatService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        screenTurned()
+    }
+
+    private fun screenTurned() {
         if (!running) return
         closeMenu()
-        measureScreen()
-        resume()
+        turned.run()
+        handler.removeCallbacks(turned)
+        handler.postDelayed(turned, 700)
     }
 
     private fun applySettings() {
@@ -419,6 +441,7 @@ class CatService : Service() {
         }
         windows.addView(row, params)
         menu = row
+        brain.waitForYou()
     }
 
     private fun closeMenu() {

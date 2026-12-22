@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 34, 36]            # Android 10, 14 and 16
+        api: [29, 30, 34, 36]        # Android 10, 11, 14 and 16
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

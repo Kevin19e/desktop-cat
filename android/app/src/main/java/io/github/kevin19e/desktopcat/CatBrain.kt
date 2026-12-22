@@ -124,7 +124,13 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
         }
     }
 
+    /** The menu is open: sit still next to it. */
+    fun waitForYou() {
+        if (state in setOf(State.IDLE, State.LOOK, State.WALK, State.RUN)) enter(State.SIT, "sit", 20.0)
+    }
+
     fun feed() = whenAwake {
+        world?.let { if (x + facing * 105 * it.unit !in it.left..it.right) facing = -facing }   // room for the bowl
         enter(State.EAT, "happy", 4.5)
         showBowl = true
         sounds += "meow"
