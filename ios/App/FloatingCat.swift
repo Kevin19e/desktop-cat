@@ -7,6 +7,7 @@ import SwiftUI
 @MainActor
 final class FloatingCat: NSObject, ObservableObject {
     static let size = CGSize(width: 360, height: 180)
+    static var possible: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
     private static let sharpness = 2.0
     private static let picturesPerSecond = 15.0
 
@@ -28,7 +29,7 @@ final class FloatingCat: NSObject, ObservableObject {
 
     func start(_ cat: CatKind, focusing: Bool) {
         guard !on else { return }
-        guard AVPictureInPictureController.isPictureInPictureSupported() else {
+        guard Self.possible else {
             problem = true
             return
         }

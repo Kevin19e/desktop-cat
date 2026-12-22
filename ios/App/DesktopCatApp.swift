@@ -95,7 +95,7 @@ struct HomeView: View {
         .alert("The floating window did not open", isPresented: $floating.problem) {
             Button("OK") {}
         } message: {
-            Text("Please try again. Some iPhones and some video apps do not allow it.")
+            Text(FloatingCat.possible ? "Close any other floating video, then try again." : "This iPhone does not have floating windows.")
         }
         .alert("Live Activities are off", isPresented: $liveProblem) {
             Button("Open Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
