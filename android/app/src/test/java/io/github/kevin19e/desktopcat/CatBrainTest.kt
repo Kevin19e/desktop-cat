@@ -1,0 +1,114 @@
+package io.github.kevin19e.desktopcat
+
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CatBrainTest {
+    private val phone = World(0.0, 60.0, 1080.0, 2300.0, unit = 2.0)
+
+    private fun cat(name: String = "tabby", seed: Int = 1) =
+        CatBrain(PERSONALITIES.getValue(name), Random(seed)).apply { place(500.0, 2300.0) }
+
+    private fun CatBrain.run(seconds: Double, w: World = phone, check: () -> Unit = {}) {
+        repeat((seconds / 0.05).toInt()) {
+            update(0.05, w)
+            check()
+        }
+    }
+
+    @Test fun everyCatStaysOnScreenForAnHour() {
+        for (name in PERSONALITIES.keys) {
+            val seen = mutableSetOf<State>()
+            val brain = cat(name)
+            brain.run(3600.0) {
+                seen += brain.state
+                assertTrue(brain.x in 120.0..960.0)
+                assertTrue(brain.y in 2100.0..2300.0)
+            }
+            assertTrue("$name: $seen", seen.containsAll(listOf(State.IDLE, State.SIT, State.WALK, State.SLEEP)))
+        }
+    }
+
+    @Test fun fluffySleepsMoreThanOrange() {
+        fun asleep(name: String): Int {
+            var n = 0
+            val brain = cat(name)
+            brain.run(4 * 3600.0) { if (brain.sleeping) n++ }
+            return n
+        }
+        assertTrue(asleep("fluffy") > 2 * asleep("orange"))
+    }
+
+    @Test fun droppedCatFallsToTheFloor() {
+        val brain = cat()
+        brain.pickUp()
+        brain.carryTo(400.0, 900.0)
+        brain.update(0.05, phone)
+        assertEquals(900.0, brain.y, 0.0)
+        brain.letGo(2000.0, -1000.0, phone)
+        assertEquals(State.FALL, brain.state)
+        brain.run(3.0)
+        assertEquals(2300.0, brain.y, 0.0)
+    }
+
+    @Test fun withoutGravityItStaysWhereYouPutIt() {
+        val floating = phone.copy(gravity = false, wander = false)
+        val brain = cat()
+        brain.pickUp()
+        brain.carryTo(400.0, 900.0)
+        brain.letGo(0.0, 0.0, floating)
+        brain.run(60.0, floating)
+        assertEquals(900.0, brain.y, 0.0)
+    }
+
+    @Test fun pettingAndPatience() {
+        val brain = cat("tuxedo")
+        brain.pet()
+        assertEquals(State.HAPPY, brain.state)
+        assertTrue("heart" in brain.effects && "purr" in brain.sounds)
+        repeat(4) { brain.pet() }
+        assertEquals("hmph", brain.effects.last())
+        assertEquals(State.LOOK, brain.state)
+    }
+
+    @Test fun feedingASleepingCatWakesItFirst() {
+        val brain = cat()
+        brain.sleep()
+        brain.run(3600.0)
+        assertTrue(brain.sleeping)
+        brain.feed()
+        assertEquals(State.WAKE, brain.state)
+        brain.run(3.0)
+        assertTrue(brain.showBowl)
+        brain.run(6.0)
+        assertFalse(brain.showBowl)
+    }
+
+    @Test fun greetsYouWhenYouComeBack() {
+        val brain = cat()
+        brain.place(200.0, 2300.0)
+        brain.run(0.1)
+        brain.sleep()
+        brain.run(1.0)
+        brain.welcomeBack()
+        brain.run(6.0)
+        assertEquals(540.0, brain.x, 5.0)
+        assertTrue("heart" in brain.effects)
+    }
+
+    @Test fun turningThePhoneMovesTheCatBackOnScreen() {
+        val brain = cat()
+        brain.place(1000.0, 2300.0)
+        brain.run(3.0, World(0.0, 60.0, 800.0, 1000.0, unit = 2.0))
+        assertTrue(brain.x <= 680.0)
+        assertEquals(1000.0, brain.y, 0.0)
+    }
+
+    @Test fun personalitiesOnlyUseKnownBehaviours() {
+        assertEquals(5, PERSONALITIES.size)
+        PERSONALITIES.values.forEach { assertTrue(WEIGHTS.keys.containsAll(it.likes.keys)) }
+    }
+}
