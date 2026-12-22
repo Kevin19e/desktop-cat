@@ -97,6 +97,8 @@ class CatBrain:
         self.away_nap = False             # asleep only because nobody is there
         self.spirits = 1.0                # 1 = just met you (lively) .. 0 = settled in
         self.pets_in_a_row = 0
+        self.affection = 0.0              # chance of a heart by itself (good friends)
+        self.focusing = False             # you are working: it naps next to you
         self.x = 0.0
         self.y = 0.0
         self.vx = 0.0
@@ -235,6 +237,31 @@ class CatBrain:
         self._enter("happy", "happy", 3.0)
         self._emit("particle", "heart")
         self._emit("sound", "mew")
+
+    def stay(self) -> None:
+        """Stop here (Stay was chosen)."""
+        if self.state in ("walk", "run", "follow"):
+            self.chasing = False
+            self.target = None
+            self.sit()
+
+    def stroll(self) -> None:
+        """Go for a walk now (Walk was chosen)."""
+        if self.state in RESTING and self.world is not None:
+            self._start("walk", self.world)
+
+    def start_focus(self) -> None:
+        self.focusing = True
+        self.after_wake = None
+        self.go_to_sleep()                # if it is busy, it lies down afterwards
+
+    def stop_focus(self, greet: bool = True) -> None:
+        self.focusing = False
+        if self.state == "sleep":
+            self.after_wake = "greet" if greet else None
+            self.wake_up()
+        elif greet and not self.busy and self.state in RESTING:
+            self.greet()
 
     def go_to_sleep(self, manual: bool = True) -> None:
         if self.busy or self.state == "sleep":
@@ -455,7 +482,7 @@ class CatBrain:
     # ------------------------------------------------------------ chase / wander
     def _chase(self, w: World) -> bool:
         """Take over movement when cursor chasing is on.  True = handled."""
-        if not (w.chase and w.cursor is not None) or self.state not in CHASEABLE:
+        if self.focusing or not (w.chase and w.cursor is not None) or self.state not in CHASEABLE:
             self.chasing = False
             return False
         s = w.scale
@@ -492,6 +519,9 @@ class CatBrain:
         """Pick the next random behaviour."""
         self.chasing = False
         self.target = None
+        if self.focusing:
+            self.go_to_sleep()
+            return
         if w.chase and w.cursor is not None:
             self._enter("idle", "idle", 0.3)
             return
@@ -509,6 +539,8 @@ class CatBrain:
         if self.rng.random() < self.personality.chatty and not w.night:
             self._emit("particle", "emote_meow")
             self._emit("sound", "mew")
+        elif self.rng.random() < self.affection:
+            self._emit("particle", "heart")
         total = sum(weight for _, weight in options)
         pick = self.rng.uniform(0, total)
         for choice, weight in options:

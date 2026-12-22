@@ -26,6 +26,20 @@ class Prefs(context: Context) {
             store.edit().putBoolean(key, value).apply()
     }
 
+    var friend: Friend
+        get() = skin.let {
+            Friend(
+                store.getString("name-$it", "")!!, store.getInt("points-$it", 0),
+                store.getString("day-$it", "")!!, store.getInt("today-$it", 0),
+            )
+        }
+        set(value) = skin.let {
+            store.edit().putString("name-$it", value.name).putInt("points-$it", value.points)
+                .putString("day-$it", value.day).putInt("today-$it", value.today).apply()
+        }
+
+    fun nameOf(cat: CatInfo) = store.getString("name-${cat.id}", "")!!.ifEmpty { cat.name }
+
     companion object {
         const val SMALL = 0.5f
         const val NORMAL = 0.7f

@@ -12,17 +12,21 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputFilter
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
+import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.roundToInt
 
 /** Choose a cat, turn it on or off, and a few settings. */
@@ -31,7 +35,13 @@ class MainActivity : Activity() {
     private lateinit var power: TextView
     private lateinit var hint: TextView
     private val cards = LinkedHashMap<String, View>()
+    private val names = LinkedHashMap<CatInfo, TextView>()
     private val sizes = LinkedHashMap<Float, TextView>()
+    private val modes = LinkedHashMap<Boolean, TextView>()
+    private lateinit var friendship: TextView
+    private lateinit var focusTitle: TextView
+    private lateinit var focusButtons: View
+    private lateinit var focusStop: TextView
     private var startAfterPermission = false
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
@@ -46,20 +56,64 @@ class MainActivity : Activity() {
         page.addView(label("Choose your cat", 26f, bold = true))
         page.addView(label("It walks around on top of your other apps.", 15f, MUTED), below(4))
         page.addView(catCards(), below(18))
+        friendship = label("", 15f).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            setOnClickListener { askName() }
+        }
+        page.addView(friendship, below(6))
 
         power = label("", 18f, Color.WHITE, bold = true).apply {
             gravity = Gravity.CENTER
             minHeight = dp(58)
             setOnClickListener { if (CatService.running) turnOff() else turnOn() }
         }
-        page.addView(power, below(20))
+        page.addView(power, below(6))
         hint = label("", 14f, MUTED).apply { gravity = Gravity.CENTER }
         page.addView(hint, below(10))
 
-        page.addView(label("Size", 16f, bold = true), below(26))
-        page.addView(sizeButtons(), below(8))
-        page.addView(toggle("Walk around", "Off: it stays where you put it", prefs.wander) { prefs.wander = it }, below(14))
-        page.addView(toggle("Fall to the bottom", "Off: put it at any height", prefs.gravity) { prefs.gravity = it })
+        page.addView(label("What should it do?", 16f, bold = true), below(22))
+        page.addView(
+            buttons(modes, listOf("Walk around" to true, "Stay here" to false)) {
+                prefs.wander = it
+                CatService.modeChanged(this)
+                refresh()
+            },
+            below(8),
+        )
+
+        focusTitle = label("", 16f, bold = true)
+        page.addView(focusTitle, below(22))
+        page.addView(label("It naps while you work, then wakes you for a break", 13f, MUTED), below(2))
+        focusButtons = buttons(LinkedHashMap(), listOf("15 min" to 15, "25 min" to 25, "50 min" to 50)) {
+            if (CatService.running) {
+                CatService.focus(this, it)
+                power.postDelayed(::refresh, 300)
+            } else {
+                Toast.makeText(this, "Turn the cat on first", Toast.LENGTH_SHORT).show()
+            }
+        }
+        page.addView(focusButtons, below(8))
+        focusStop = label("Stop", 15f).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            background = rounded(CARD, CARD)
+            setOnClickListener {
+                CatService.stopFocus(this@MainActivity)
+                power.postDelayed(::refresh, 300)
+            }
+        }
+        page.addView(focusStop, below(8))
+
+        page.addView(label("Size", 16f, bold = true), below(22))
+        page.addView(
+            buttons(sizes, listOf("Small" to Prefs.SMALL, "Normal" to Prefs.NORMAL, "Large" to Prefs.LARGE)) {
+                prefs.scale = it
+                changed()
+            },
+            below(8),
+        )
+        page.addView(toggle("Fall to the bottom", "Off: put it at any height", prefs.gravity) { prefs.gravity = it }, below(14))
         page.addView(toggle("Hide when the phone is sideways", "Out of the way for films and games", prefs.hideSideways) { prefs.hideSideways = it })
         page.addView(toggle("Sounds", "Always quiet when your phone is on silent", prefs.sound) { prefs.sound = it })
         page.addView(
@@ -88,6 +142,7 @@ class MainActivity : Activity() {
         startAfterPermission = false
         refresh()
         power.postDelayed(::refresh, 400)            // the service needs a moment to start or stop
+        power.postDelayed(everyFewSeconds, 5000)
     }
 
     // -------------------------------------------------------------------- on/off
@@ -128,6 +183,50 @@ class MainActivity : Activity() {
         hint.text = if (on) "Tap to pet · drag to carry · hold for food, play and sleep" else ""
         cards.forEach { (id, card) -> card.background = if (id == prefs.skin) rounded(SELECTED, ACCENT) else rounded(CARD, CARD) }
         sizes.forEach { (size, view) -> view.background = if (size == prefs.scale) rounded(SELECTED, ACCENT) else rounded(CARD, CARD) }
+        modes.forEach { (walk, view) -> view.background = if (walk == prefs.wander) rounded(SELECTED, ACCENT) else rounded(CARD, CARD) }
+        names.forEach { (cat, view) -> view.text = prefs.nameOf(cat) }
+        val friend = prefs.friend
+        friendship.text = "\u2665  ${friend.title}  \u00b7  " + if (friend.name.isEmpty()) "Give it a name" else "Change name"
+        val left = CatService.focusUntil - System.currentTimeMillis()
+        val focusing = CatService.running && left > 0
+        focusTitle.text = if (focusing) "Focus timer: ${(left + 59_999) / 60_000} min left" else "Focus timer"
+        focusButtons.visibility = if (focusing) View.GONE else View.VISIBLE
+        focusStop.visibility = if (focusing) View.VISIBLE else View.GONE
+    }
+
+    private val everyFewSeconds = object : Runnable {
+        override fun run() {
+            refresh()                                // minutes left, friendship
+            power.postDelayed(this, 5000)
+        }
+    }
+
+    override fun onPause() {
+        power.removeCallbacks(everyFewSeconds)
+        super.onPause()
+    }
+
+    private fun askName() {
+        val input = EditText(this).apply {
+            setText(prefs.friend.name)
+            setSelectAllOnFocus(true)
+            hint = "Name"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            filters = arrayOf(InputFilter.LengthFilter(Friend.MAX_NAME))
+        }
+        val frame = LinearLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("What is your cat's name?")
+            .setView(frame)
+            .setPositiveButton("Save") { _, _ ->
+                prefs.friend = prefs.friend.copy(name = Friend.cleanName(input.text.toString()))
+                changed()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun changed() {
@@ -151,7 +250,9 @@ class MainActivity : Activity() {
             }
             val picture = ImageView(this).apply { setImageBitmap(assets.bitmap("cats/${cat.id}/idle_0.png")) }
             card.addView(picture, LinearLayout.LayoutParams(dp(112), dp(80)))
-            card.addView(label(cat.name, 15f, bold = true), below(8, WRAP_CONTENT))
+            val name = label(cat.name, 15f, bold = true).apply { maxLines = 1 }
+            names[cat] = name
+            card.addView(name, below(8, WRAP_CONTENT))
             card.addView(label(PERSONALITIES.getValue(cat.id).motto, 12f, MUTED), below(2, WRAP_CONTENT))
             row.addView(card, LinearLayout.LayoutParams(dp(138), WRAP_CONTENT).apply { marginEnd = dp(10) })
             cards[cat.id] = card
@@ -162,20 +263,20 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun sizeButtons() = LinearLayout(this).apply {
-        for ((name, size) in listOf("Small" to Prefs.SMALL, "Normal" to Prefs.NORMAL, "Large" to Prefs.LARGE)) {
-            val button = label(name, 15f).apply {
-                gravity = Gravity.CENTER
-                minHeight = dp(48)
-                setOnClickListener {
-                    prefs.scale = size
-                    changed()
+    /** A row of equal buttons, one for each choice. */
+    private fun <T> buttons(views: MutableMap<T, TextView>, choices: List<Pair<String, T>>, choose: (T) -> Unit) =
+        LinearLayout(this).apply {
+            for ((name, value) in choices) {
+                val button = label(name, 15f).apply {
+                    gravity = Gravity.CENTER
+                    minHeight = dp(48)
+                    background = rounded(CARD, CARD)
+                    setOnClickListener { choose(value) }
                 }
+                addView(button, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+                views[value] = button
             }
-            addView(button, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-            sizes[size] = button
         }
-    }
 
     private fun toggle(title: String, detail: String, on: Boolean, change: (Boolean) -> Unit): View {
         @Suppress("UseSwitchCompatOrMaterialCode")

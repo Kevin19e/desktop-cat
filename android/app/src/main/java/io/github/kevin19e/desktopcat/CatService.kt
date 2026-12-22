@@ -1,6 +1,7 @@
 package io.github.kevin19e.desktopcat
 
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -22,6 +23,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -35,6 +37,8 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import java.time.LocalDate
 import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -99,6 +103,7 @@ class CatService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        prefs = Prefs(this)
         startInForeground()
         if (!Settings.canDrawOverlays(this)) {       // the permission was taken away
             stopSelf()
@@ -111,7 +116,6 @@ class CatService : Service() {
             this
         }
         windows = ui.getSystemService(WindowManager::class.java)
-        prefs = Prefs(this)
         sounds = Sounds(this)
         catView = CatView(ui).apply { setOnTouchListener(Fingers()) }
         catView.contentDescription = "Desktop cat"
@@ -138,11 +142,19 @@ class CatService : Service() {
         if (!running) return START_NOT_STICKY
         when (intent?.action) {
             ACTION_OFF -> stopSelf()
-            ACTION_FEED -> brain.feed()
+            ACTION_FEED -> feed()
             ACTION_SLEEP -> toggleSleep()
             ACTION_SETTINGS -> applySettings()
+            ACTION_MODE -> {
+                applySettings()
+                if (prefs.wander) brain.stroll() else brain.stay()
+            }
+            ACTION_FOCUS -> startFocus(intent.getIntExtra(EXTRA_MINUTES, 25))
+            ACTION_FOCUS_STOP -> stopFocus()
+            ACTION_FOCUS_DONE -> if (focusUntil != 0L) finishFocus()
         }
-        if (intent?.action != ACTION_OFF) resume()
+        val screenOn = getSystemService(PowerManager::class.java).isInteractive
+        if (intent?.action != ACTION_OFF && screenOn) resume()
         return START_STICKY
     }
 
@@ -157,6 +169,8 @@ class CatService : Service() {
             hideEffects()
             if (catShown) windows.removeView(catView)
             catShown = false
+            if (focusUntil != 0L) getSystemService(AlarmManager::class.java).cancel(focusAlarm())
+            focusUntil = 0
             sounds.release()
         }
         super.onDestroy()
@@ -181,6 +195,8 @@ class CatService : Service() {
             sprites = Sprites(assets, skin)
             brain.personality = PERSONALITIES.getValue(skin)
         }
+        brain.affection = prefs.friend.affection
+        if (running) showNotification()
         measureScreen()
     }
 
@@ -213,6 +229,83 @@ class CatService : Service() {
     private val sideways get() = world.right > world.floor
     private val hidden get() = prefs.hideSideways && sideways
 
+    // ---------------------------------------------------------------- friendship
+    private fun pet() {
+        brain.pet()
+        befriend("pet", State.HAPPY)
+    }
+
+    private fun feed() {
+        brain.feed()
+        befriend("feed", State.EAT)
+    }
+
+    private fun play() {
+        brain.play()
+        befriend("play", State.PLAY)
+    }
+
+    private val catName get() = prefs.nameOf(loadCats(assets).first { it.id == prefs.skin })
+
+    /** Counts unless the cat did not want to (a sleeping cat wakes up first). */
+    private fun befriend(what: String, wanted: State) {
+        if (brain.state != wanted && brain.state != State.WAKE) return
+        val friend = prefs.friend
+        val better = friend.add(what, LocalDate.now().toString())
+        prefs.friend = friend
+        if (!better) return
+        brain.affection = friend.affection
+        brain.effects += listOf("heart", "sparkle", "heart")
+        Toast.makeText(this, "You and $catName are now ${friend.title.lowercase()}!", Toast.LENGTH_LONG).show()
+    }
+
+    // --------------------------------------------------------------- focus timer
+    /** The cat naps while you work and wakes you for a break. */
+    private fun startFocus(minutes: Int) {
+        focusMinutes = minutes
+        focusUntil = System.currentTimeMillis() + minutes * 60_000L
+        // the alarm also works while the screen is off
+        getSystemService(AlarmManager::class.java)
+            .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, focusUntil, focusAlarm())
+        brain.startFocus()
+        showNotification()
+    }
+
+    private fun stopFocus() {
+        getSystemService(AlarmManager::class.java).cancel(focusAlarm())
+        focusUntil = 0
+        brain.stopFocus(greet = false)
+        showNotification()
+    }
+
+    private fun finishFocus() {
+        getSystemService(AlarmManager::class.java).cancel(focusAlarm())
+        focusUntil = 0
+        brain.stopFocus()
+        befriend("focus", brain.state)
+        showNotification()
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(BREAKS, "Break time", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "When the focus timer is over"
+            },
+        )
+        manager.notify(
+            2,
+            Notification.Builder(this, BREAKS)
+                .setSmallIcon(R.drawable.ic_cat)
+                .setContentTitle("Break time!")
+                .setContentText("$catName napped next to you for $focusMinutes minutes. Stretch like a cat and drink some water.")
+                .setStyle(Notification.BigTextStyle())
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    private fun focusAlarm(): PendingIntent = PendingIntent.getService(
+        this, 7, Intent(this, CatService::class.java).setAction(ACTION_FOCUS_DONE), PendingIntent.FLAG_IMMUTABLE,
+    )
+
     // ---------------------------------------------------------------------- loop
     private fun resume() {
         handler.removeCallbacks(tick)
@@ -231,6 +324,7 @@ class CatService : Service() {
         val dt = (now - lastTick) / 1000.0
         lastTick = now
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        if (focusUntil != 0L && System.currentTimeMillis() >= focusUntil) finishFocus()
         brain.update(dt, world.copy(night = hour >= 23 || hour < 6))
         while (brain.sounds.isNotEmpty()) brain.sounds.removeFirst().let { if (prefs.sound) sounds.play(it) }
         draw()
@@ -378,7 +472,7 @@ class CatService : Service() {
                         speed?.computeCurrentVelocity(1000)
                         brain.letGo((speed?.xVelocity ?: 0f).toDouble(), (speed?.yVelocity ?: 0f).toDouble(), world)
                     } else if (!longPressed && event.actionMasked == MotionEvent.ACTION_UP) {
-                        brain.pet()
+                        pet()
                     }
                     dragging = false
                 }
@@ -399,13 +493,19 @@ class CatService : Service() {
     private fun openMenu() {
         closeMenu()
         val density = resources.displayMetrics.density
-        val row = LinearLayout(ui).apply {
+        val box = LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 cornerRadius = 22 * density
                 setColor(Color.rgb(42, 37, 64))
                 setStroke((1.5f * density).roundToInt(), Color.rgb(109, 92, 168))
             }
             setPadding((6 * density).roundToInt(), 0, (6 * density).roundToInt(), 0)
+        }
+        var row = LinearLayout(ui)
+        fun nextRow() {
+            row = LinearLayout(ui)
+            box.addView(row)
         }
         fun button(label: String, action: () -> Unit) = row.addView(
             TextView(ui).apply {
@@ -421,26 +521,37 @@ class CatService : Service() {
                     if (running) resume()
                 }
             },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
         )
-        button("Feed") { brain.feed() }
-        button("Play") { brain.play() }
+        nextRow()
+        button("Feed") { feed() }
+        button("Play") { play() }
         button(if (brain.sleeping) "Wake up" else "Sleep") { toggleSleep() }
+        nextRow()
+        button(if (prefs.wander) "Stay here" else "Walk around") {
+            prefs.wander = !prefs.wander
+            measureScreen()
+            if (prefs.wander) brain.stroll() else brain.stay()
+        }
+        if (focusUntil == 0L) button("Focus") { startFocus(25) } else button("Stop focus") { stopFocus() }
         button("Turn off") { stopSelf() }
-        row.setOnTouchListener { _, event ->
+        box.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) closeMenu()
             false
         }
-        row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val wide = (330 * density).roundToInt().coerceAtMost((world.right - 16 * density).roundToInt())
+        box.measure(View.MeasureSpec.makeMeasureSpec(wide, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
         val margin = 8 * density
         val params = overlay(touchable = true).apply {
             flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-            width = row.measuredWidth
-            height = row.measuredHeight
+            title = "Cat menu"
+            width = box.measuredWidth
+            height = box.measuredHeight
             x = (brain.x - width / 2).coerceIn(margin.toDouble(), maxOf(margin.toDouble(), world.right - width - margin)).roundToInt()
             y = (brain.y - 150 * world.unit - height).coerceAtLeast(world.top + margin).roundToInt()
         }
-        windows.addView(row, params)
-        menu = row
+        windows.addView(box, params)
+        menu = box
         brain.waitForYou()
     }
 
@@ -452,7 +563,7 @@ class CatService : Service() {
     private fun toggleSleep() = if (brain.sleeping) brain.wakeUp() else brain.sleep()
 
     // -------------------------------------------------------------- notification
-    private fun startInForeground() {
+    private fun notification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Cat is on", NotificationManager.IMPORTANCE_LOW).apply {
@@ -468,16 +579,28 @@ class CatService : Service() {
         val home = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = Notification.Builder(this, CHANNEL)
+        val focusing = focusUntil != 0L
+        return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_cat)
-            .setContentTitle("Your cat is on")
-            .setContentText("Tap to pet, drag to carry, hold for more")
+            .setContentTitle(if (focusing) "$catName naps while you focus" else "$catName is on")
+            .setContentText(if (focusing) "It wakes you for a break" else "Tap to pet, drag to carry, hold for more")
+            .setShowWhen(focusing)
+            .setUsesChronometer(focusing)
+            .setChronometerCountDown(focusing)
+            .setWhen(if (focusing) focusUntil else System.currentTimeMillis())
+            .setOnlyAlertOnce(true)
             .setContentIntent(home)
             .setOngoing(true)
             .addAction(action("Feed", ACTION_FEED))
             .addAction(action("Sleep / wake", ACTION_SLEEP))
             .addAction(action("Turn off", ACTION_OFF))
             .build()
+    }
+
+    private fun showNotification() = getSystemService(NotificationManager::class.java).notify(1, notification())
+
+    private fun startInForeground() {
+        val notification = notification()
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -493,6 +616,17 @@ class CatService : Service() {
         private const val ACTION_FEED = "feed"
         private const val ACTION_SLEEP = "sleep"
         private const val ACTION_SETTINGS = "settings"
+        private const val ACTION_MODE = "mode"
+        private const val ACTION_FOCUS = "focus"
+        private const val ACTION_FOCUS_STOP = "focus-stop"
+        private const val ACTION_FOCUS_DONE = "focus-done"
+        private const val EXTRA_MINUTES = "minutes"
+        private const val BREAKS = "breaks"
+
+        /** When the focus timer ends (clock time), or 0. */
+        var focusUntil = 0L
+            private set
+        private var focusMinutes = 0
 
         /** Whether the cat is on (the activity and this service share one process). */
         var running = false
@@ -506,8 +640,13 @@ class CatService : Service() {
             context.stopService(Intent(context, CatService::class.java))
         }
 
-        fun settingsChanged(context: Context) {
-            if (running) context.startService(Intent(context, CatService::class.java).setAction(ACTION_SETTINGS))
+        fun settingsChanged(context: Context) = tell(context, ACTION_SETTINGS)
+        fun modeChanged(context: Context) = tell(context, ACTION_MODE)
+        fun stopFocus(context: Context) = tell(context, ACTION_FOCUS_STOP)
+        fun focus(context: Context, minutes: Int) = tell(context, ACTION_FOCUS) { putExtra(EXTRA_MINUTES, minutes) }
+
+        private fun tell(context: Context, action: String, extra: Intent.() -> Unit = {}) {
+            if (running) context.startService(Intent(context, CatService::class.java).setAction(action).apply(extra))
         }
     }
 }

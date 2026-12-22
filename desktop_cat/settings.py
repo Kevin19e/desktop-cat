@@ -6,8 +6,10 @@ import json
 import logging
 import math
 import os
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
+
+from .friendship import Friend, load_friends
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +41,7 @@ class Settings:
     welcomed: bool = False       # first-run tip shown
     skin: str = "tabby"          # which cat
     ask_skin: bool = True        # show the cat picker at start-up
+    friends: dict[str, Friend] = field(default_factory=dict)   # name and friendship of each cat
     pos_x: float | None = None   # last foot position (logical pixels)
     pos_y: float | None = None
 
@@ -76,10 +79,26 @@ class Settings:
             self.announced_version = ""
         if not isinstance(self.skin, str) or not self.skin.isidentifier():
             self.skin = defaults.skin
+        self.friends = load_friends(self.friends)
         for name in ("pos_x", "pos_y"):
             value = getattr(self, name)
             if value is not None and not (_is_number(value) and abs(value) < 1e6):
                 setattr(self, name, None)
+
+    @property
+    def friend(self) -> Friend:
+        """The cat that is on now."""
+        return self.friends.setdefault(self.skin, Friend())
+
+    @property
+    def mode(self) -> str:
+        return "follow" if self.chase else "walk" if self.wander else "stay"
+
+    @mode.setter
+    def mode(self, mode: str) -> None:
+        self.chase = mode == "follow"
+        if mode != "follow":
+            self.wander = mode == "walk"
 
     def save(self, path: Path) -> None:
         tmp = path.with_suffix(".tmp")

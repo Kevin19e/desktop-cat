@@ -54,6 +54,48 @@ class CatBrainTest {
         }
     }
 
+    @Test fun stayStopsItAndStrollStartsIt() {
+        val brain = cat()
+        brain.run(1.0)
+        brain.stroll()
+        assertTrue(brain.state == State.WALK || brain.state == State.LOOK)
+        brain.stay()
+        val x = brain.x
+        brain.run(600.0, phone.copy(wander = false))
+        assertEquals(x, brain.x, 0.0)
+    }
+
+    @Test fun focusNapsAgainAfterPetting() {
+        val brain = cat()
+        brain.run(1.0)
+        brain.startFocus()
+        brain.run(5.0)
+        assertTrue(brain.sleeping)
+        brain.welcomeBack()                              // unlocking the phone does not wake it
+        assertTrue(brain.sleeping)
+        brain.pet()
+        brain.run(4.0)
+        assertEquals(State.HAPPY, brain.state)
+        brain.run(60.0)
+        assertTrue(brain.sleeping)
+        brain.stopFocus()
+        brain.run(4.0)
+        assertFalse(brain.sleeping)
+    }
+
+    @Test fun friendshipGrowsALittleEveryDay() {
+        val friend = Friend()
+        assertEquals("New friends", friend.title)
+        assertEquals(1, (1..50).count { friend.add("feed", "day 1") })
+        assertEquals(Friend.PER_DAY, friend.points)
+        assertEquals("Good friends", friend.title)
+        for (day in 2..30) repeat(50) { friend.add("play", "day $day") }
+        assertEquals("Inseparable", friend.title)
+        assertEquals(0, friend.missing)
+        assertEquals("Mimi the cat", Friend.cleanName("  Mimi   the cat "))
+        assertEquals(20, Friend.cleanName("x".repeat(99)).length)
+    }
+
     @Test fun itWaitsNextToItsMenu() {
         val brain = cat("orange")
         while (brain.state != State.WALK) brain.update(0.05, phone)

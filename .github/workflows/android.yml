@@ -3,7 +3,7 @@ name: Android
 # Builds the Android app, runs its unit tests, and tries it on a virtual phone.
 on:
   push:
-    branches: [main, android]
+    branches: [main, android, ios]
     paths: ["android/**", "assets/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 

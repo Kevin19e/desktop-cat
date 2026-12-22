@@ -62,6 +62,36 @@ class BrainTests(unittest.TestCase):
         for expected in ("idle", "sit", "look", "walk", "run", "play", "jump", "sleep", "wake"):
             self.assertIn(expected, states)
 
+    def test_stay_stops_it_and_stroll_starts_it(self):
+        brain = CatBrain(random.Random(3))
+        brain.place(900, 1040)
+        w = world()
+        run(brain, w, 1)
+        brain.stroll()
+        self.assertIn(brain.state, ("walk", "look"))
+        brain.stay()
+        self.assertIn(brain.state, ("sit", "look"))
+        x = brain.x
+        run(brain, world(wander=False), 600)
+        self.assertEqual(brain.x, x)
+
+    def test_focus_naps_again_after_petting(self):
+        brain = CatBrain(random.Random(3))
+        brain.place(900, 1040)
+        w = world(chase=True, cursor=(100, 900))
+        run(brain, w, 1)
+        brain.start_focus()
+        run(brain, w, 5)
+        self.assertEqual(brain.state, "sleep")
+        brain.pet()
+        run(brain, w, 4)
+        self.assertEqual(brain.state, "happy")
+        run(brain, w, 60)
+        self.assertEqual(brain.state, "sleep")
+        brain.stop_focus()
+        run(brain, w, 4)
+        self.assertNotEqual(brain.state, "sleep")
+
     def test_no_wander_means_no_walking(self):
         w = world(wander=False)
         for _ in range(3000):

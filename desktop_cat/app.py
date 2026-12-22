@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import getpass
 import logging
+import math
 import sys
 import time
 from pathlib import Path
@@ -11,12 +12,13 @@ from pathlib import Path
 from PySide6.QtCore import QDir, QLockFile, QObject, QPoint, QPointF, QRect, QTimer, QUrl
 from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QInputDialog, QLineEdit, QMessageBox, QSystemTrayIcon
 
 from . import APP_DISPLAY_NAME, APP_NAME, __version__, surroundings
 from .behavior import AIRBORNE, CatBrain, Ledge, World
 from .cat_window import CatWindow
 from .effects import Effects
+from .friendship import MAX_NAME, clean_name
 from .menus import Controls, create_tray
 from .paths import assets_dir, log_dir, settings_file
 from .personality import personality_of
@@ -63,11 +65,19 @@ class DesktopCat(QObject):
         self.window.drag_finished.connect(self._on_drag_finished)
         self.window.menu_requested.connect(self._show_context_menu)
 
+        self._breeds = {s["id"]: s["name"] for s in available_skins(assets_dir())}
+        self._focus_until = 0.0           # clock time, so it also counts while the computer sleeps
+        self._focus_minutes = 0
+        self._focus_timer = QTimer(self)
+        self._focus_timer.setInterval(1000)
+        self._focus_timer.timeout.connect(self._check_focus)
+
         self.controls = Controls(self)
         self.context_menu = self.controls.context_menu()
         self.tray = create_tray(self, self.controls, QIcon(str(library.icon_path())))
         if self.tray is None:
             log.warning("System tray not available; use the right-click menu on the cat")
+        self._know_the_cat()
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
@@ -134,6 +144,7 @@ class DesktopCat(QObject):
 
     def shutdown(self) -> None:
         self._timer.stop()
+        self._focus_timer.stop()
         self._update_timer.stop()
         self._save()
         self.sound.shutdown()
@@ -259,7 +270,7 @@ class DesktopCat(QObject):
             if self._error_count <= 3 or self._error_count % 300 == 0:
                 log.exception("Error in animation loop (#%d)", self._error_count)
             if self._error_count > 3:
-                self.brain = CatBrain(personality=self.brain.personality)   # start afresh
+                self._new_brain()             # start afresh
                 self.reset_position()
 
     def _handle_events(self) -> None:
@@ -343,12 +354,15 @@ class DesktopCat(QObject):
 
     def pet(self) -> None:
         self._command(self.brain.pet)
+        self._befriend("pet", "happy")
 
     def feed(self) -> None:
         self._command(self.brain.feed)
+        self._befriend("feed", "eat")
 
     def play(self) -> None:
         self._command(self.brain.play)
+        self._befriend("play", "play")
 
     def jump(self) -> None:
         self._command(self.brain.jump)
@@ -362,13 +376,74 @@ class DesktopCat(QObject):
     def toggle_sleep(self) -> None:
         self._command(self.brain.toggle_sleep)
 
-    def set_chase(self, on: bool) -> None:
-        self.settings.chase = bool(on)
+    def set_mode(self, mode: str) -> None:
+        """ "walk", "stay" or "follow"."""
+        self.settings.mode = mode
+        self._command({"walk": self.brain.stroll, "stay": self.brain.stay}.get(mode, lambda: None))
         self._save()
 
-    def set_wander(self, on: bool) -> None:
-        self.settings.wander = bool(on)
+    # ---------------------------------------------------- name and friendship
+    @property
+    def cat_name(self) -> str:
+        return self.settings.friend.name or self._breeds.get(self.library.skin, "Your cat")
+
+    def _know_the_cat(self) -> None:
+        self.brain.affection = self.settings.friend.affection
+        if self.tray is not None:
+            self.tray.setToolTip(f"{self.cat_name} – Desktop Cat")
+
+    def _befriend(self, what: str, state: str) -> None:
+        """Counts unless the cat did not want to (a sleeping cat wakes up first)."""
+        if self.brain.state not in (state, "wake"):
+            return
+        friend = self.settings.friend
+        if friend.add(what, time.strftime("%Y-%m-%d")):
+            self._know_the_cat()
+            for kind in ("heart", "sparkle", "heart"):
+                self.brain.events.append(("particle", kind))
+            self._handle_events()
+            self.notify(APP_DISPLAY_NAME, f"You and {self.cat_name} are now {friend.title.lower()}!")
         self._save()
+
+    def rename(self) -> None:
+        self._menu_open = True
+        try:
+            text, ok = QInputDialog.getText(None, APP_DISPLAY_NAME, "What is your cat's name?",
+                                            QLineEdit.EchoMode.Normal, self.settings.friend.name)
+        finally:
+            self._menu_open = False
+        if ok:
+            self.settings.friend.name = clean_name(text)
+            self._know_the_cat()
+            self._save()
+
+    # ------------------------------------------------------------ focus timer
+    @property
+    def focus_minutes_left(self) -> int:
+        return max(0, math.ceil((self._focus_until - time.time()) / 60)) if self._focus_timer.isActive() else 0
+
+    def start_focus(self, minutes: int) -> None:
+        """The cat naps while you work and wakes you for a break."""
+        self._focus_minutes = minutes
+        self._focus_until = time.time() + minutes * 60
+        self._focus_timer.start()
+        self._command(self.brain.start_focus)
+
+    def stop_focus(self) -> None:
+        self._focus_timer.stop()
+        self._command(lambda: self.brain.stop_focus(greet=False))
+
+    def _check_focus(self) -> None:
+        if time.time() < self._focus_until:
+            return
+        self._focus_timer.stop()
+        if self.settings.visible:
+            self._command(self.brain.stop_focus)
+        else:                              # you hid the cat: leave it hidden
+            self.brain.stop_focus()
+        self.notify(APP_DISPLAY_NAME, f"Break time! {self.cat_name} napped next to you for {self._focus_minutes} minutes.\n"
+                                      "Stretch like a cat and drink some water.")
+        self._befriend("focus", self.brain.state)
 
     def set_climb(self, on: bool) -> None:
         self.settings.climb = bool(on)
@@ -422,17 +497,22 @@ class DesktopCat(QObject):
             self._hide()
         self._save()
 
+    def _new_brain(self) -> None:
+        self.brain = CatBrain(personality=self.brain.personality)
+        self.brain.affection = self.settings.friend.affection
+        self.brain.focusing = self._focus_timer.isActive()
+
     def reset_position(self) -> None:
         screen = QGuiApplication.primaryScreen()
         geo = screen.availableGeometry() if screen is not None else QRect(0, 0, 1280, 720)
         if self.brain.busy:
-            self.brain = CatBrain(personality=self.brain.personality)
+            self._new_brain()
         self.brain.place(geo.left() + geo.width() - 220 * self.settings.scale, geo.top() + geo.height())
         if self.window.isVisible():
             self._render()
 
     def change_cat(self) -> None:
-        skins = available_skins(assets_dir())
+        skins = with_names(available_skins(assets_dir()), self.settings)
         self._menu_open = True
         try:
             choice = pick_cat(assets_dir(), skins, self.settings.skin, self.settings.ask_skin,
@@ -460,6 +540,7 @@ class DesktopCat(QObject):
         self.settings.skin = skin
         self.brain.personality = personality_of(skin)
         self.brain.pets_in_a_row = 0
+        self._know_the_cat()
         self.effects.clear()
         self._last_render_key = None
         self._clamp_to_screens()
@@ -529,6 +610,12 @@ class DesktopCat(QObject):
     def quit(self) -> None:
         log.info("Exit requested")
         self.qapp.quit()
+
+
+def with_names(skins: list[dict], settings: Settings) -> list[dict]:
+    """The cats as you named them."""
+    return [{**s, "name": settings.friends[s["id"]].name or s["name"]} if s["id"] in settings.friends else s
+            for s in skins]
 
 
 def _server_name() -> str:
@@ -631,7 +718,7 @@ def run(argv: list[str]) -> int:
             settings.skin = ids[0]
         ask = settings.ask_skin and "--startup" not in argv      # no questions at log-in
         if len(skins) > 1 and (ask or "--choose" in argv):
-            choice = pick_cat(assets_dir(), skins, settings.skin, settings.ask_skin, icon)
+            choice = pick_cat(assets_dir(), with_names(skins, settings), settings.skin, settings.ask_skin, icon)
             if choice is None:
                 log.info("Cat picker cancelled")
                 server.close()

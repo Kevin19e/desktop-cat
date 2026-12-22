@@ -163,7 +163,7 @@ class QtSmokeTests(unittest.TestCase):
             for scale in (0.75, 2.0, 1.0):
                 cat.set_scale(scale)
                 cat._tick()
-            cat.set_chase(True)
+            cat.set_mode("follow")
             for _ in range(30):
                 cat._tick()
             # drag across the screen and drop
@@ -189,6 +189,112 @@ class QtSmokeTests(unittest.TestCase):
             cat.shutdown()
             cat.window.close()
             self.assertTrue((Path(d) / "s.json").exists())
+
+
+class FriendshipTests(unittest.TestCase):
+    def test_levels_and_daily_limit(self):
+        from desktop_cat.friendship import PER_DAY, Friend
+        f = Friend()
+        self.assertEqual((f.title, f.missing, f.affection), ("New friends", 30, 0.0))
+        better = [f.add("feed", "day 1") for _ in range(50)]
+        self.assertEqual((f.points, better.count(True), f.title), (PER_DAY, 1, "Good friends"))
+        for day in range(2, 30):
+            for _ in range(50):
+                f.add("play", f"day {day}")
+        self.assertEqual((f.title, f.missing), ("Inseparable", 0))
+
+    def test_names_and_points_survive_and_nonsense_does_not(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s.json"
+            s = Settings(skin="fluffy")
+            s.friend.name, s.friend.points = "Mimi", 120
+            s.mode = "stay"
+            s.save(path)
+            again = Settings.load(path)
+            self.assertEqual((again.friend.name, again.friend.points, again.mode), ("Mimi", 120, "stay"))
+            for bad in ([], "x", {"tabby": 3}, {"tabby": {"name": 5, "points": "many", "today": -4}},
+                        {"tabby": {"points": True, "name": "  a   b " + "c" * 99}}):
+                path.write_text(json.dumps({"friends": bad}), encoding="utf-8")
+                f = Settings.load(path).friend
+                self.assertEqual(f.points, 0)
+                self.assertLessEqual(len(f.name), 20)
+                f.add("pet", "today")
+
+    def test_follow_keeps_what_was_chosen_before(self):
+        s = Settings()
+        self.assertEqual(s.mode, "walk")
+        for mode in ("stay", "follow", "walk", "follow", "stay"):
+            s.mode = mode
+            self.assertEqual(s.mode, mode)
+
+
+class FocusAndModeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+        cls.qapp = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        from desktop_cat.app import DesktopCat
+        from desktop_cat.sprites import SpriteLibrary
+        self.folder = tempfile.TemporaryDirectory()
+        self.cat = DesktopCat(self.qapp, SpriteLibrary(ASSETS), Settings(sound=False, climb=False),
+                              Path(self.folder.name) / "s.json")
+        self.said = []
+        self.cat.notify = lambda title, text, error=False: self.said.append(text)
+        self.cat.start()
+        self.cat._tick()
+
+    def tearDown(self):
+        self.cat.shutdown()
+        self.cat.window.close()
+        self.folder.cleanup()
+
+    def test_focus_timer(self):
+        cat = self.cat
+        cat.settings.friend.name = "Mimi"
+        cat.start_focus(25)
+        self.assertEqual((cat.brain.state, cat.focus_minutes_left), ("sleep", 25))
+        cat.controls.refresh()
+        self.assertIn("25 min left", cat.controls.focus_menus[0].title())
+        cat._check_focus()
+        self.assertEqual(self.said, [])
+        cat._focus_until = 0
+        cat._check_focus()
+        self.assertEqual(cat.brain.state, "wake")
+        self.assertIn("Mimi napped next to you for 25 minutes", self.said[0])
+        self.assertEqual((cat.focus_minutes_left, cat.settings.friend.points), (0, 10))
+        cat.start_focus(15)
+        cat.stop_focus()
+        self.assertEqual((cat.brain.focusing, cat.settings.friend.points), (False, 10))
+
+    def test_modes(self):
+        cat = self.cat
+        cat.set_mode("stay")
+        cat.set_mode("walk")
+        self.assertIn(cat.brain.state, ("walk", "look"))
+        cat.set_mode("stay")
+        self.assertIn(cat.brain.state, ("sit", "look"))
+        self.assertFalse(cat.settings.wander)
+        cat.controls.refresh()
+        self.assertTrue(cat.controls.modes["stay"].isChecked())
+
+    def test_petting_makes_friends(self):
+        cat = self.cat
+        cat.settings.friend.points = 29
+        cat.pet()
+        self.assertEqual(cat.settings.friend.title, "Good friends")
+        self.assertEqual(self.said, ["You and Grey Tabby are now good friends!"])
+        self.assertGreater(cat.brain.affection, 0)
+        cat.set_skin("orange")
+        self.assertEqual((cat.settings.friend.points, cat.brain.affection), (0, 0))
+
+    def test_the_menu_shows_name_and_friendship(self):
+        from desktop_cat.app import with_names
+        self.cat.settings.friend.name = "Mimi"
+        self.cat.controls.refresh()
+        self.assertEqual(self.cat.controls.who.text(), "Mimi  ·  New friends")
+        self.assertEqual([s["name"] for s in with_names(SKINS, self.cat.settings)][:2], ["Mimi", "Orange Tabby"])
 
 
 class SurroundingsTests(unittest.TestCase):

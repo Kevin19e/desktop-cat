@@ -51,6 +51,12 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
         private set
     val anim = Animator()
 
+    /** Chance of a heart by itself (good friends). */
+    var affection = 0.0
+    /** You are working: it naps next to you. */
+    var focusing = false
+        private set
+
     /** Sounds ("meow", "mew", ...) and effects ("heart", "zzz", ...) to show, oldest first. */
     val sounds = ArrayDeque<String>()
     val effects = ArrayDeque<String>()
@@ -142,6 +148,33 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
         sounds += "chirp"
     }
 
+    /** Stop here (Stay was chosen). */
+    fun stay() {
+        if (state == State.WALK || state == State.RUN) enter(State.SIT, "sit", between(5.0, 9.0))
+    }
+
+    /** Go for a walk now (Walk was chosen). */
+    fun stroll() {
+        val w = world ?: return
+        if (state in setOf(State.IDLE, State.SIT, State.LOOK)) start("walk", w)
+    }
+
+    fun startFocus() {
+        focusing = true
+        afterWake = null
+        sleep()                                            // if it is busy, it lies down afterwards
+    }
+
+    fun stopFocus(greet: Boolean = true) {
+        focusing = false
+        if (state == State.SLEEP) {
+            afterWake = if (greet) ::greet else null
+            wakeUp()
+        } else if (greet) {
+            welcomeBack()
+        }
+    }
+
     fun sleep() = goToSleep(FOREVER)
 
     private fun goToSleep(seconds: Double) {
@@ -158,6 +191,7 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
 
     /** The phone was picked up again after a while. */
     fun welcomeBack() {
+        if (focusing) return
         spirits = 1.0
         when (state) {
             State.SLEEP -> {
@@ -303,12 +337,15 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
     // ------------------------------------------------------------------ choosing
     private fun next(w: World) {
         petsInARow = 0
+        if (focusing) return sleep()
         val names = if (w.wander) WEIGHTS.keys.toList() else listOf("idle", "sit", "look")
         val options = names.map { it to WEIGHTS.getValue(it) * (personality.likes[it] ?: 1.0) }.toMutableList()
         if (tiredness > TIRED) options += "sleep" to tiredness * 6
         if (!w.night && rng.nextDouble() < personality.chatty) {
             effects += "mew"
             sounds += "mew"
+        } else if (rng.nextDouble() < affection) {
+            effects += "heart"
         }
         var pick = rng.nextDouble() * options.sumOf { it.second }
         start(options.firstOrNull { pick -= it.second; pick <= 0 }?.first ?: "idle", w)
