@@ -39,6 +39,11 @@ struct PlacesView: View {
     var body: some View {
         NavigationStack {
             List {
+                guide("On top of other apps", "pip.enter", [
+                    "Tap Float on top, then open any other app.",
+                    "Drag the little window where you like. Pinch it to change the size.",
+                    "Tap it and press pause: your cat naps. Press play and it walks on. The cross closes it.",
+                ])
                 guide("Home Screen", "apps.iphone", [
                     "Hold an empty place on your Home Screen.",
                     "Tap Edit, then Add Widget, and search for Desktop Cat.",
@@ -53,7 +58,7 @@ struct PlacesView: View {
                     "Choose Desktop Cat. Tap a sticker to send it, or drag it onto a message.",
                 ])
             }
-            .navigationTitle("Widgets and stickers")
+            .navigationTitle("Places for your cat")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
         }

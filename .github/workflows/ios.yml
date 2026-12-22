@@ -52,7 +52,17 @@ jobs:
         timeout-minutes: 20
         run: |
           set -o pipefail
-          xcodebuild test-without-building -scheme DesktopCat -destination "$WHERE" -derivedDataPath build -only-testing:DesktopCatUITests 2>&1 | grep -E "error:|Test Case.*(passed|failed|skipped)|Test skipped|\*\*|Executed"
+          xcodebuild test-without-building -scheme DesktopCat -destination "$WHERE" -derivedDataPath build -only-testing:DesktopCatUITests -skip-testing:DesktopCatUITests/TourTests/testFloatingWindow 2>&1 | grep -E "error:|Test Case.*(passed|failed|skipped)|Test skipped|\*\*|Executed"
+      - name: Film the floating window on top of other apps
+        if: always()
+        working-directory: ios
+        timeout-minutes: 8
+        run: |
+          xcrun simctl io "${WHERE##*id=}" recordVideo --codec h264 --force ../shots/floating.mov & film=$!
+          set -o pipefail; result=0
+          xcodebuild test-without-building -scheme DesktopCat -destination "$WHERE" -derivedDataPath build -only-testing:DesktopCatUITests/TourTests/testFloatingWindow 2>&1 | grep -E "error:|Test Case.*(passed|failed|skipped)|Test skipped|\*\*|Executed" || result=$?
+          kill -INT $film; wait $film || true
+          exit $result
       - name: Film the cat walking by itself
         if: always()
         timeout-minutes: 5

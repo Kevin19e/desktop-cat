@@ -8,7 +8,7 @@ final class CatEngine: ObservableObject {
     private(set) var cat: CatKind
     let brain: CatBrain
     private var sprites: Sprites
-    private let sounds = Sounds()
+    private let sounds: Sounds?
     private var bits: [Bit] = []
     private var last: Date?
     private var world = World(right: 390, floor: 300)
@@ -28,7 +28,8 @@ final class CatEngine: ObservableObject {
         let phase = Double.random(in: 0..<6.28)
     }
 
-    init(_ cat: CatKind) {
+    init(_ cat: CatKind, silent: Bool = false) {
+        sounds = silent ? nil : Sounds()
         self.cat = cat
         brain = CatBrain(cat.personality)
         sprites = Sprites(cat)
@@ -57,7 +58,7 @@ final class CatEngine: ObservableObject {
         self.last = now
         if dt <= 0 { return }
         brain.update(dt, world)
-        for name in brain.takeSounds() where sound { sounds.play(name) }
+        for name in brain.takeSounds() where sound { sounds?.play(name) }
         for kind in brain.takeEffects() { spawn(kind) }
         for i in bits.indices {
             bits[i].age += dt
@@ -124,7 +125,7 @@ final class CatEngine: ObservableObject {
         var flipped = context
         flipped.translateBy(x: brain.x, y: brain.y)
         flipped.scaleBy(x: brain.facing * u, y: u)
-        flipped.draw(sprites.image(brain.anim.sheet, brain.anim.index), in: sprites.frame)
+        flipped.draw(Image(uiImage: sprites.image(brain.anim.sheet, brain.anim.index)), in: sprites.frame)
 
         if brain.showBowl {
             picture(context, bowl, brain.x + brain.facing * 78 * u, brain.y - bowl.size.height * 0.3 * u, 0.6)
@@ -139,6 +140,41 @@ final class CatEngine: ObservableObject {
             case "z": word(fading, bit, (15 + 10 * t) * u)
             case "?", "!": word(fading, bit, 26 * u)
             default: word(fading, bit, 19 * u * min(1, 0.5 + bit.age * 4))
+            }
+        }
+    }
+
+    /// The same picture without SwiftUI: that also works while another app is in front (the floating window).
+    func drawPlain() {
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        let u = world.unit
+        let air = max(0, world.floor - brain.y)
+        let shade = 48 * u * max(0.45, 1 - air / 400)
+        context.setFillColor(UIColor.black.withAlphaComponent(0.22 * max(0.3, 1 - air / 300)).cgColor)
+        context.fillEllipse(in: CGRect(x: brain.x - shade, y: world.floor - 5 * u, width: 2 * shade, height: 11 * u))
+
+        context.saveGState()
+        context.translateBy(x: brain.x, y: brain.y)
+        context.scaleBy(x: brain.facing * u, y: u)
+        sprites.image(brain.anim.sheet, brain.anim.index).draw(in: sprites.frame)
+        context.restoreGState()
+
+        for bit in bits {
+            let opacity = min(1, (1 - bit.age / bit.life) / 0.4)
+            if bit.kind == "heart" || bit.kind == "sparkle" {
+                let image = bit.kind == "heart" ? heart : sparkle
+                let w = image.size.width * 0.5 * u, h = image.size.height * 0.5 * u
+                let sway = bit.kind == "heart" ? sin(bit.age * 4 + bit.phase) * 4 * u : 0
+                image.draw(in: CGRect(x: bit.x + sway - w / 2, y: bit.y - h / 2, width: w, height: h), blendMode: .normal, alpha: opacity)
+            } else {
+                let word = NSAttributedString(string: bit.kind, attributes: [
+                    .font: UIFont.systemFont(ofSize: 20 * u, weight: .heavy),
+                    .foregroundColor: UIColor.white.withAlphaComponent(opacity),
+                    .strokeColor: UIColor(Color(hex: 0x32283C)).withAlphaComponent(opacity),
+                    .strokeWidth: -12,
+                ])
+                let size = word.size()
+                word.draw(at: CGPoint(x: bit.x - size.width / 2, y: bit.y - size.height / 2))
             }
         }
     }

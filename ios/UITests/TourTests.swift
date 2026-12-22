@@ -24,6 +24,8 @@ final class TourTests: XCTestCase {
         XCTAssertEqual(done, .completed, "wanted \(doing), it is \(room.value ?? "")", line: line)
     }
 
+    private func place(_ name: String) -> XCUIElement { app.descendants(matching: .any)[name].firstMatch }
+
     private func at(_ x: Double, _ y: Double) -> XCUICoordinate {
         room.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
     }
@@ -46,13 +48,13 @@ final class TourTests: XCTestCase {
         app.buttons["Large"].tap(); app.buttons["Done"].tap(); sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tuxedo'")).firstMatch.tap(); sleep(3); shot("08-tuxedo-large")
         app.buttons["Settings"].tap(); app.buttons["Normal"].tap(); app.buttons["Done"].tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Widgets and stickers'")).firstMatch.tap(); sleep(1); shot("09-places")
+        place("widgets").tap(); sleep(1); shot("09-places")
         app.buttons["Done"].tap(); sleep(1)
         XCTAssert(app.state == .runningForeground)
     }
 
     func testModesNameAndFocus() {
-        app.launchArguments = ["-cat", "tabby", "-testFocus", "12"]
+        app.launchArguments = ["-cat", "tabby", "-testFocus", "40"]
         app.launch()
         XCTAssert(room.waitForExistence(timeout: 20))
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Grey Tabby, New'")).firstMatch.tap()
@@ -73,7 +75,7 @@ final class TourTests: XCTestCase {
         let allow = springboard.buttons["Allow"].firstMatch
         if allow.waitForExistence(timeout: 4) { allow.tap() }
         waitFor("sleeping"); shot("18-focus")
-        XCTAssert(app.alerts["Break time!"].waitForExistence(timeout: 20)); shot("19-break")
+        XCTAssert(app.alerts["Break time!"].waitForExistence(timeout: 60)); shot("19-break")
         app.alerts.buttons.firstMatch.tap()
         XCTAssert(app.buttons["Focus"].firstMatch.waitForExistence(timeout: 3))
     }
@@ -81,10 +83,10 @@ final class TourTests: XCTestCase {
     func testLiveActivity() throws {
         app.launch()
         XCTAssert(room.waitForExistence(timeout: 20))
-        let toggle = app.switches.firstMatch
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let toggle = place("lock")
+        toggle.tap()
         sleep(1)
-        XCTAssertEqual(toggle.value as? String, "1", "the Live Activity did not start")
+        XCTAssertEqual(toggle.value as? String, "On", "the Live Activity did not start")
         shot("10-live-on")
         XCUIDevice.shared.press(.home); sleep(3); shot("11-island"); sleep(10); shot("11b-island-later")
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5); sleep(2); shot("12-island-open")
@@ -106,9 +108,32 @@ final class TourTests: XCTestCase {
         }
 
         app.activate(); sleep(2)
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1)
-        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.tap(); sleep(1)
+        XCTAssertEqual(toggle.value as? String, "Off")
         XCUIDevice.shared.press(.home); sleep(2); shot("15-live-off")
+    }
+
+    /// The cat walks in a small window while another app is open.
+    func testFloatingWindow() throws {
+        app.launchArguments = ["-cat", "orange"]
+        app.launch()
+        XCTAssert(room.waitForExistence(timeout: 20))
+        let float = place("float")
+        float.tap(); sleep(1); shot("30-float-starting"); sleep(7)
+        if app.alerts["The floating window did not open"].exists {
+            shot("30-float-problem")
+            throw XCTSkip("this virtual iPhone has no floating windows")
+        }
+        shot("30-float-app")
+        XCTAssertEqual(float.value as? String, "On")
+        XCUIDevice.shared.press(.home)
+        for i in 1...5 { sleep(4); shot("31-float-home-\(i)") }
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.launch(); sleep(6); shot("32-float-safari")
+        app.activate(); sleep(2)
+        XCTAssertEqual(float.value as? String, "On", "it closed while another app was open")
+        float.tap(); sleep(2)
+        XCTAssertEqual(float.value as? String, "Off"); shot("33-float-off")
     }
 
     /// Adds the widget to the Home Screen and pets it there. Apple's own screens change between versions.
@@ -121,7 +146,8 @@ final class TourTests: XCTestCase {
         let add = springboard.buttons["Add Widget"].firstMatch
         guard add.waitForExistence(timeout: 4) else { shot("20-no-add-widget"); throw XCTSkip("no Add Widget button") }
         add.tap(); sleep(3)
-        let search = springboard.searchFields.firstMatch
+        // the App Library, off to the side, has a search field too
+        let search = springboard.searchFields.matching(NSPredicate(format: "identifier != 'dewey-search-field'")).firstMatch
         guard search.waitForExistence(timeout: 6) else { shot("20-no-search"); throw XCTSkip("no search field") }
         search.tap(); sleep(2)
         if !springboard.keyboards.firstMatch.exists { search.tap(); sleep(2) }

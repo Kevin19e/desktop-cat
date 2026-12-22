@@ -59,7 +59,7 @@ final class Sprites {
         let animations: [String: Sheet]
     }
 
-    private var frames: [String: [Image]] = [:]
+    private var frames: [String: [UIImage]] = [:]
     private var boxes: [String: [CGRect]] = [:]
     /// Where a whole frame picture goes, relative to the feet (x to the right, y down).
     let frame: CGRect
@@ -77,7 +77,7 @@ final class Sprites {
         gripHeight = (info.ground_y - (info.animations["carry"]?.grab_point?[1] ?? 20)) * size
         for (sheet, value) in info.animations {
             let pictures = value.frames.map { Pictures.load("\(folder)/\($0)") }
-            frames[sheet] = pictures.map { Image(uiImage: $0) }
+            frames[sheet] = pictures
             boxes[sheet] = pictures.map {
                 let r = $0.cgImage.map(Pictures.drawnArea) ?? .zero
                 return CGRect(x: (r.minX - middle) * size, y: (r.minY - info.ground_y) * size,
@@ -86,7 +86,7 @@ final class Sprites {
         }
     }
 
-    func image(_ sheet: String, _ index: Int) -> Image { frames[sheet]![index] }
+    func image(_ sheet: String, _ index: Int) -> UIImage { frames[sheet]![index] }
 
     /// Where the drawn cat is, relative to its feet, facing right.
     func box(_ sheet: String, _ index: Int) -> CGRect { boxes[sheet]![index] }

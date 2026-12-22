@@ -45,6 +45,32 @@ final class PictureTests: XCTestCase {
         try save("faces", HStack { ForEach(CatKind.allCases) { Face(cat: $0).frame(height: 46) } }.padding().background(.black))
     }
 
+    func testFloatingWindowShowsAWalkingCat() throws {
+        let floating = FloatingCat()
+        floating.prepare(.orange, focusing: false)
+        var places = Set<Int>()
+        var now = Date.now
+        for i in 0..<300 {                                 // 20 seconds
+            if i == 60 { floating.engine?.brain.come(to: 320) }
+            let picture = try XCTUnwrap(floating.nextPicture(now))
+            let brain = try XCTUnwrap(floating.engine).brain
+            places.insert(Int(brain.x / 20))
+            if i == 30 || i == 80 || i == 299 {
+                let image = CIImage(cvPixelBuffer: picture)
+                let drawn = try XCTUnwrap(CIContext().createCGImage(image, from: image.extent))
+                XCTAssertEqual(drawn.width, 720)
+                try write("floating-\(i)", UIImage(cgImage: drawn))
+            }
+            now += 1 / 15
+        }
+        XCTAssertGreaterThan(places.count, 1, "it never walked")
+    }
+
+    private func write(_ name: String, _ image: UIImage) throws {
+        guard let folder = ProcessInfo.processInfo.environment["SHOTS"] else { return }
+        try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
+    }
+
     private func save(_ name: String, _ view: some View) throws {
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2

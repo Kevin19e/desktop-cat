@@ -16,6 +16,7 @@ struct HomeView: View {
     @StateObject private var engine: CatEngine
     @StateObject private var friends = Friends()
     @StateObject private var focus = FocusTimer()
+    @StateObject private var floating = FloatingCat()
     @State private var naming = false
     @State private var newName = ""
     @State private var breakTime = false
@@ -34,8 +35,9 @@ struct HomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            RoomView(engine: engine, size: size, wander: wander, sound: sound, paused: phase != .active,
+            RoomView(engine: engine, size: size, wander: wander, sound: sound && !floating.on, paused: phase != .active,
                      name: friends.name(cat), pet: pet)
+                .background { FloatingSource(view: floating.view).aspectRatio(2, contentMode: .fit).accessibilityHidden(true) }
                 .ignoresSafeArea(edges: .top)
                 .overlay(alignment: .top) { header }
                 .overlay(alignment: .top) { newsBubble }
@@ -52,6 +54,7 @@ struct HomeView: View {
         .fontDesign(.rounded)
         .onChange(of: cat) {
             engine.change(to: cat)
+            floating.change(to: cat)
             engine.brain.affection = friends[cat].affection
             tellLiveCat()
         }
@@ -88,6 +91,11 @@ struct HomeView: View {
             Button("Good idea") {}
         } message: {
             Text(FocusTimer.message(friends.name(cat), focus.minutes))
+        }
+        .alert("The floating window did not open", isPresented: $floating.problem) {
+            Button("OK") {}
+        } message: {
+            Text("Please try again. Some iPhones and some video apps do not allow it.")
         }
         .alert("Live Activities are off", isPresented: $liveProblem) {
             Button("Open Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
@@ -156,6 +164,7 @@ struct HomeView: View {
                 Button {
                     focus.stop()
                     engine.brain.stopFocus(greeting: false)
+                    floating.focus(false)
                     tellLiveCat(.sitting)
                 } label: {
                     HStack(spacing: 5) {
@@ -207,26 +216,19 @@ struct HomeView: View {
     }
 
     private var places: some View {
-        VStack(spacing: 0) {
-            Toggle(isOn: Binding(get: { live }, set: setLive)) {
-                Row("Show on Lock Screen", "And in the Dynamic Island, while you use other apps")
+        HStack(spacing: 10) {
+            PlaceTile(title: "Float on top", symbol: "pip.enter", state: floating.on ? "On" : "Off", on: floating.on) {
+                setFloating(!floating.on)
             }
-            .tint(.accent)
-            .padding(.vertical, 9)
-            Divider().overlay(.white.opacity(0.08))
-            Button { showPlaces = true } label: {
-                HStack {
-                    Row("Widgets and stickers", "More places for your cat")
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(Color.soft)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, 9)
+            .accessibilityHint("A small window with your walking cat, on top of other apps")
+            .accessibilityIdentifier("float")
+            PlaceTile(title: "Lock Screen", symbol: "lock.iphone", state: live ? "On" : "Off", on: live) { setLive(!live) }
+                .accessibilityHint("Also in the Dynamic Island, while you use other apps")
+                .accessibilityIdentifier("lock")
+            PlaceTile(title: "Widgets", symbol: "square.grid.2x2.fill", state: "How to", on: false) { showPlaces = true }
+                .accessibilityHint("And stickers for Messages")
+                .accessibilityIdentifier("widgets")
         }
-        .padding(.horizontal, 16)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, 20)
     }
 
@@ -254,12 +256,14 @@ struct HomeView: View {
     private func startFocus(_ minutes: Int) {
         focus.start(minutes, name: friends.name(cat))
         engine.brain.startFocus()
+        floating.focus(true)
         tellLiveCat(.sleeping)
     }
 
     private func finishFocus() {
         focus.stop()
         engine.brain.stopFocus()
+        floating.focus(false)
         befriend("focus")
         breakTime = true
         tellLiveCat(.happy)
@@ -278,6 +282,15 @@ struct HomeView: View {
         }
     }
 
+    private func setFloating(_ on: Bool) {
+        if on {
+            floating.start(cat, focusing: focus.until != nil)
+            if floating.on { withAnimation(.spring) { news = "Open any app, \(friends.name(cat)) stays on top!" } }
+        } else {
+            floating.stop()
+        }
+    }
+
     private func setLive(_ on: Bool) {
         if on {
             do {
@@ -291,6 +304,37 @@ struct HomeView: View {
             live = false
             Task { await LiveCat.stop() }
         }
+    }
+}
+
+/// One of the places where the cat can be, besides this app.
+struct PlaceTile: View {
+    let title: String
+    let symbol: String
+    let state: String
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).frame(height: 26)
+                    .foregroundStyle(on ? .white : Color(hex: 0xC4B2FF))
+                Text(title).font(.footnote.bold()).foregroundStyle(.white)
+                Text(state).font(.caption2).foregroundStyle(on ? .white : Color.soft)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: 78)
+            .background(on ? Color.accent : Color.card, in: RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(state)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, action)
     }
 }
 
