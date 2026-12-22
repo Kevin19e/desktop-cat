@@ -150,10 +150,10 @@ class MainActivity : Activity() {
                 }
             }
             val picture = ImageView(this).apply { setImageBitmap(assets.bitmap("cats/${cat.id}/idle_0.png")) }
-            card.addView(picture, LinearLayout.LayoutParams(dp(130), dp(92)))
+            card.addView(picture, LinearLayout.LayoutParams(dp(112), dp(80)))
             card.addView(label(cat.name, 15f, bold = true), below(8, WRAP_CONTENT))
             card.addView(label(PERSONALITIES.getValue(cat.id).motto, 12f, MUTED), below(2, WRAP_CONTENT))
-            row.addView(card, LinearLayout.LayoutParams(dp(156), WRAP_CONTENT).apply { marginEnd = dp(10) })
+            row.addView(card, LinearLayout.LayoutParams(dp(138), WRAP_CONTENT).apply { marginEnd = dp(10) })
             cards[cat.id] = card
         }
         return HorizontalScrollView(this).apply {
