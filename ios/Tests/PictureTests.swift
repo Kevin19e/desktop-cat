@@ -38,8 +38,10 @@ final class PictureTests: XCTestCase {
         try save("widget-wide-night", HomeCat(moment: night).background { Room(hour: 1, small: true) }.frame(width: 364, height: 170))
         try save("widget-petted", HomeCat(moment: .petted(.siamese, noon)).background { Room(hour: 19, small: true) }.frame(width: 170, height: 170))
         for mood in [Mood.sitting, .happy, .eating, .sleeping] {
-            try save("live-\(mood.rawValue)", LockScreenCat(state: .init(cat: .orange, mood: mood)).frame(width: 370).background(Color.night))
+            try save("live-\(mood.rawValue)", LockScreenCat(state: .init(cat: .orange, name: "Mimi", mood: mood)).frame(width: 370).background(Color.night))
         }
+        try save("live-break", LockScreenCat(state: .init(cat: .tabby, name: "Mimi", mood: .sleeping, focusUntil: .now), breakTime: true)
+            .frame(width: 370).background(Color.night))
         try save("faces", HStack { ForEach(CatKind.allCases) { Face(cat: $0).frame(height: 46) } }.padding().background(.black))
     }
 

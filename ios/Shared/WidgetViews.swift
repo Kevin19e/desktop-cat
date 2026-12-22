@@ -171,17 +171,44 @@ struct LiveButtons: View {
     }
 }
 
+/// What the cat is doing, or how long you still focus.
+struct LiveWords: View {
+    let state: CatAttributes.ContentState
+    let breakTime: Bool
+
+    var body: some View {
+        Group {
+            if let until = state.focusUntil {
+                if breakTime || until <= .now {
+                    Text("Break time! Stretch like a cat")
+                } else {
+                    HStack(spacing: 4) {
+                        Text("Focus")
+                        Text(timerInterval: Date.now...until, countsDown: true).monospacedDigit()
+                    }
+                }
+            } else {
+                Text(state.mood.words)
+            }
+        }
+        .font(.system(size: 13, design: .rounded))
+        .foregroundStyle(Color.soft)
+        .lineLimit(1)
+    }
+}
+
 /// The Live Activity on the Lock Screen.
 struct LockScreenCat: View {
     let state: CatAttributes.ContentState
+    var breakTime = false
 
     var body: some View {
         HStack(spacing: 14) {
             LivePose(state: state).frame(width: 104, height: 84, alignment: .bottom)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(state.cat.name).font(.system(size: 16, weight: .bold, design: .rounded))
-                    Text(state.mood.words).font(.system(size: 13, design: .rounded)).foregroundStyle(Color.soft)
+                    Text(state.name).font(.system(size: 16, weight: .bold, design: .rounded)).lineLimit(1)
+                    LiveWords(state: state, breakTime: breakTime)
                 }
                 LiveButtons(state: state)
             }

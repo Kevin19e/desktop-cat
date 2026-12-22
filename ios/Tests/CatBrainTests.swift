@@ -95,6 +95,46 @@ final class CatBrainTests: XCTestCase {
         XCTAssert(brain.sleeping)
     }
 
+    func testStayStopsItAndStrollStartsIt() {
+        var still = room
+        still.wander = false
+        let brain = cat()
+        run(brain, 1)
+        brain.stroll()
+        XCTAssert([.walk, .look].contains(brain.state))
+        brain.stay()
+        let x = brain.x
+        run(brain, 600, still) { XCTAssertEqual(brain.x, x) }
+    }
+
+    func testFocusNapsAgainAfterPetting() {
+        let brain = cat()
+        run(brain, 1)
+        brain.startFocus()
+        run(brain, 5)
+        brain.welcomeBack()
+        XCTAssert(brain.sleeping)
+        brain.pet()
+        run(brain, 4)
+        XCTAssertEqual(brain.state, .happy)
+        run(brain, 60)
+        XCTAssert(brain.sleeping)
+        brain.stopFocus()
+        run(brain, 4)
+        XCTAssertFalse(brain.sleeping)
+    }
+
+    func testFriendshipGrowsALittleEveryDay() {
+        var friend = Friend()
+        XCTAssertEqual((1...50).filter { _ in friend.add("feed", on: "day 1") }.count, 1)
+        XCTAssertEqual(friend.points, Friend.perDay)
+        XCTAssertEqual(friend.title, "Good friends")
+        for day in 2...30 { for _ in 0..<50 { _ = friend.add("play", on: "day \(day)") } }
+        XCTAssertEqual(friend.title, "Inseparable")
+        XCTAssertEqual(Friend.clean("  Mimi \n the cat "), "Mimi the cat")
+        XCTAssertEqual(Friend.clean(String(repeating: "x", count: 99)).count, 20)
+    }
+
     func testWithoutWalkingItStays() {
         var still = room
         still.wander = false

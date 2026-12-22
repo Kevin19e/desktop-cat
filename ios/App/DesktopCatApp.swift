@@ -14,6 +14,12 @@ struct HomeView: View {
     @AppStorage("wander") private var wander = true
 
     @StateObject private var engine: CatEngine
+    @StateObject private var friends = Friends()
+    @StateObject private var focus = FocusTimer()
+    @State private var naming = false
+    @State private var newName = ""
+    @State private var breakTime = false
+    @State private var news: String?
     @State private var live = LiveCat.current != nil
     @State private var liveProblem = false
     @State private var showSettings = false
@@ -28,11 +34,14 @@ struct HomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            RoomView(engine: engine, size: size, wander: wander, sound: sound, paused: phase != .active)
+            RoomView(engine: engine, size: size, wander: wander, sound: sound, paused: phase != .active,
+                     name: friends.name(cat), pet: pet)
                 .ignoresSafeArea(edges: .top)
                 .overlay(alignment: .top) { header }
-            VStack(spacing: 14) {
-                care
+                .overlay(alignment: .top) { newsBubble }
+            VStack(spacing: 12) {
+                careButtons
+                modeAndFocus
                 cats
                 places
             }
@@ -43,7 +52,15 @@ struct HomeView: View {
         .fontDesign(.rounded)
         .onChange(of: cat) {
             engine.change(to: cat)
-            Task { await LiveCat.change(cat: cat) }
+            engine.brain.affection = friends[cat].affection
+            tellLiveCat()
+        }
+        .onAppear {
+            engine.brain.affection = friends[cat].affection
+            if focus.until != nil { engine.brain.startFocus() }
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { now in
+            if let until = focus.until, now >= until { finishFocus() }
         }
         .onChange(of: phase) {
             switch phase {
@@ -59,6 +76,19 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showSettings) { SettingsView(size: $size, sound: $sound, wander: $wander) }
         .sheet(isPresented: $showPlaces) { PlacesView() }
+        .alert("What is your cat's name?", isPresented: $naming) {
+            TextField("Name", text: $newName)
+            Button("Save") {
+                friends[cat].name = Friend.clean(newName)
+                tellLiveCat()
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Break time!", isPresented: $breakTime) {
+            Button("Good idea") {}
+        } message: {
+            Text(FocusTimer.message(friends.name(cat), focus.minutes))
+        }
         .alert("Live Activities are off", isPresented: $liveProblem) {
             Button("Open Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
             Button("Not now", role: .cancel) {}
@@ -69,7 +99,24 @@ struct HomeView: View {
 
     private var header: some View {
         HStack {
-            Text("Desktop Cat").font(.title2.bold()).shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+            Button {
+                newName = friends[cat].name
+                naming = true
+            } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 6) {
+                        Text(friends.name(cat)).font(.title2.bold())
+                        Image(systemName: "pencil").font(.footnote.bold()).opacity(0.8)
+                    }
+                    Label(friends[cat].title, systemImage: "heart.fill").font(.footnote.weight(.semibold)).labelStyle(TightLabel())
+                }
+                .lineLimit(1)
+                .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("\(friends.name(cat)), \(friends[cat].title)")
+            .accessibilityHint("Changes the name")
             Spacer()
             Button { showSettings = true } label: {
                 Image(systemName: "gearshape.fill").font(.system(size: 17)).frame(width: 44, height: 44)
@@ -82,10 +129,60 @@ struct HomeView: View {
         .padding(.top, 4)
     }
 
-    private var care: some View {
+    /// "You are now good friends", for a few seconds.
+    @ViewBuilder private var newsBubble: some View {
+        if let news {
+            Text(news)
+                .font(.callout.weight(.semibold)).foregroundStyle(.white)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(Color.accent, in: Capsule())
+                .padding(.top, 64)
+                .transition(.scale.combined(with: .opacity))
+                .task {
+                    try? await Task.sleep(for: .seconds(4))
+                    withAnimation { self.news = nil }
+                }
+        }
+    }
+
+    private var modeAndFocus: some View {
         HStack(spacing: 10) {
-            CareButton("Feed", "fork.knife") { engine.brain.feed() }
-            CareButton("Play", "tennisball.fill") { engine.brain.play() }
+            Picker("What should it do?", selection: Binding(get: { wander }, set: setWander)) {
+                Text("Walk around").tag(true)
+                Text("Stay here").tag(false)
+            }
+            .pickerStyle(.segmented)
+            if let until = focus.until {
+                Button {
+                    focus.stop()
+                    engine.brain.stopFocus(greeting: false)
+                    tellLiveCat(.sitting)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "stop.fill").font(.caption)
+                        Text(timerInterval: Date.now...max(until, .now), countsDown: true).monospacedDigit()
+                    }
+                    .modifier(SmallPill())
+                }
+                .accessibilityLabel("Stop focus timer")
+            } else {
+                Menu {
+                    ForEach([15, 25, 50], id: \.self) { minutes in
+                        Button("\(minutes) minutes") { startFocus(minutes) }
+                    }
+                } label: {
+                    Label("Focus", systemImage: "timer").modifier(SmallPill())
+                }
+                .accessibilityHint("The cat naps while you work, then wakes you for a break")
+            }
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private var careButtons: some View {
+        HStack(spacing: 10) {
+            CareButton("Feed", "fork.knife") { care("feed", .eat) { $0.feed() } }
+            CareButton("Play", "tennisball.fill") { care("play", .play) { $0.play() } }
             if engine.doing == .sleep {
                 CareButton("Wake up", "sun.max.fill") { engine.brain.wakeUp() }
             } else {
@@ -99,9 +196,9 @@ struct HomeView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 ForEach(CatKind.allCases) { kind in
-                    Button { cat = kind } label: { CatCard(cat: kind, chosen: kind == cat) }
+                    Button { cat = kind } label: { CatCard(cat: kind, name: friends.name(kind), chosen: kind == cat) }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(kind.name), \(kind.motto)")
+                        .accessibilityLabel("\(friends.name(kind)), \(kind.motto)")
                         .accessibilityAddTraits(kind == cat ? .isSelected : [])
                 }
             }
@@ -133,14 +230,88 @@ struct HomeView: View {
         .padding(.horizontal, 20)
     }
 
+    // MARK: Actions
+
+    private func pet() { care("pet", .happy) { $0.pet() } }
+
+    private func care(_ what: String, _ wanted: CatBrain.State, _ command: (CatBrain) -> Void) {
+        if engine.ask(command, for: wanted) { befriend(what) }
+    }
+
+    private func befriend(_ what: String) {
+        let day = Calendar.current.dateComponents([.year, .month, .day], from: .now)
+        guard friends[cat].add(what, on: "\(day.year!)-\(day.month!)-\(day.day!)") else { return }
+        engine.brain.affection = friends[cat].affection
+        engine.brain.celebrate()
+        withAnimation(.spring) { news = "You and \(friends.name(cat)) are now \(friends[cat].title.lowercased())!" }
+    }
+
+    private func setWander(_ on: Bool) {
+        wander = on
+        if on { engine.brain.stroll() } else { engine.brain.stay() }
+    }
+
+    private func startFocus(_ minutes: Int) {
+        focus.start(minutes, name: friends.name(cat))
+        engine.brain.startFocus()
+        tellLiveCat(.sleeping)
+    }
+
+    private func finishFocus() {
+        focus.stop()
+        engine.brain.stopFocus()
+        befriend("focus")
+        breakTime = true
+        tellLiveCat(.happy)
+    }
+
+    /// Keeps the Lock Screen cat the same as this one.
+    private func tellLiveCat(_ mood: Mood? = nil) {
+        let (cat, name, until) = (self.cat, friends.name(self.cat), focus.until)
+        Task {
+            await LiveCat.change {
+                $0.cat = cat
+                $0.name = name
+                $0.focusUntil = until
+                if let mood { $0.mood = mood }
+            }
+        }
+    }
+
     private func setLive(_ on: Bool) {
         if on {
-            do { try LiveCat.start(cat) } catch { liveProblem = true }
+            do {
+                try LiveCat.start(.init(cat: cat, name: friends.name(cat), mood: focus.until == nil ? .sitting : .sleeping,
+                                        focusUntil: focus.until))
+            } catch {
+                liveProblem = true
+            }
             live = LiveCat.current != nil
         } else {
             live = false
             Task { await LiveCat.stop() }
         }
+    }
+}
+
+struct TightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon.imageScale(.small)
+            configuration.title
+        }
+    }
+}
+
+struct SmallPill: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .frame(minWidth: 96, minHeight: 36)
+            .background(Color.chosen, in: Capsule())
     }
 }
 
@@ -189,12 +360,13 @@ struct CareButton: View {
 
 struct CatCard: View {
     let cat: CatKind
+    let name: String
     let chosen: Bool
 
     var body: some View {
         VStack(spacing: 4) {
             Pose(cat: cat, sheet: "sit", index: 0).frame(height: 54)
-            Text(cat.name).font(.footnote.bold()).foregroundStyle(.white)
+            Text(name).font(.footnote.bold()).foregroundStyle(.white)
             Text(cat.motto).font(.caption2).foregroundStyle(Color.soft)
         }
         .lineLimit(1)

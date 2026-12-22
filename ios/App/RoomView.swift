@@ -7,6 +7,8 @@ struct RoomView: View {
     let wander: Bool
     let sound: Bool
     let paused: Bool
+    let name: String
+    let pet: () -> Void
 
     @State private var onCat: Bool?
     @State private var carrying = false
@@ -38,7 +40,7 @@ struct RoomView: View {
                     if carrying {
                         engine.letGo(touch.velocity)
                     } else if onCat == true {
-                        engine.brain.pet()
+                        pet()
                         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
                     } else {
                         engine.brain.come(to: touch.location.x)
@@ -49,10 +51,10 @@ struct RoomView: View {
         )
         .accessibilityElement()
         .accessibilityIdentifier("room")
-        .accessibilityLabel("Your cat, \(engine.cat.name)")
+        .accessibilityLabel("Your cat, \(name)")
         .accessibilityValue(engine.doing.spoken)
         .accessibilityHint("Pets the cat")
-        .accessibilityAction { engine.brain.pet() }
+        .accessibilityAction { pet() }
     }
 }
 

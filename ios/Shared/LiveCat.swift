@@ -36,7 +36,10 @@ enum Mood: String, Codable {
 struct CatAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var cat: CatKind
-        var mood: Mood
+        var name: String
+        var mood = Mood.sitting
+        /// The focus timer, if it runs.
+        var focusUntil: Date?
     }
 }
 
@@ -45,9 +48,9 @@ enum LiveCat {
         Activity<CatAttributes>.activities.first { $0.activityState == .active || $0.activityState == .stale }
     }
 
-    static func start(_ cat: CatKind) throws {
+    static func start(_ state: CatAttributes.ContentState) throws {
         guard current == nil else { return }
-        _ = try Activity.request(attributes: CatAttributes(), content: content(cat, .sitting))
+        _ = try Activity.request(attributes: CatAttributes(), content: content(state))
     }
 
     static func stop() async {
@@ -56,22 +59,29 @@ enum LiveCat {
         }
     }
 
-    static func change(cat: CatKind) async {
+    static func change(_ edit: (inout CatAttributes.ContentState) -> Void) async {
         guard let activity = current else { return }
-        await activity.update(content(cat, activity.content.state.mood))
+        var state = activity.content.state
+        edit(&state)
+        await activity.update(content(state))
     }
 
-    private static func content(_ cat: CatKind, _ mood: Mood) -> ActivityContent<CatAttributes.ContentState> {
-        ActivityContent(state: .init(cat: cat, mood: mood), staleDate: nil)
+    /// The app may be closed when the focus time is over; "stale" then tells the widget to say so.
+    private static func content(_ state: CatAttributes.ContentState) -> ActivityContent<CatAttributes.ContentState> {
+        ActivityContent(state: state, staleDate: state.focusUntil)
+    }
+
+    /// It goes on napping while you focus.
+    static var resting: Mood {
+        (current?.content.state.focusUntil ?? .distantPast) > .now ? .sleeping : .sitting
     }
 
     /// Shows each mood in turn, unless something else happens in between.
     static func act(_ steps: [(mood: Mood, seconds: Double)]) async {
         guard let activity = current else { return }
-        let cat = activity.content.state.cat
         for (i, step) in steps.enumerated() {
             if i > 0 && activity.content.state.mood != steps[i - 1].mood { return }
-            await activity.update(content(cat, step.mood))
+            await change { $0.mood = step.mood }
             if step.seconds > 0 { try? await Task.sleep(for: .seconds(step.seconds)) }
         }
     }
@@ -83,7 +93,7 @@ struct PetLiveCat: LiveActivityIntent {
     static let isDiscoverable = false
 
     func perform() async throws -> some IntentResult {
-        await LiveCat.act([(.happy, 5), (.sitting, 0)])
+        await LiveCat.act([(.happy, 5), (LiveCat.resting, 0)])
         return .result()
     }
 }
@@ -93,7 +103,7 @@ struct FeedLiveCat: LiveActivityIntent {
     static let isDiscoverable = false
 
     func perform() async throws -> some IntentResult {
-        await LiveCat.act([(.eating, 5), (.happy, 3), (.sitting, 0)])
+        await LiveCat.act([(.eating, 5), (.happy, 3), (LiveCat.resting, 0)])
         return .result()
     }
 }

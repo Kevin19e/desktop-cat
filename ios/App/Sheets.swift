@@ -3,7 +3,6 @@ import SwiftUI
 struct SettingsView: View {
     @Binding var size: Double
     @Binding var sound: Bool
-    @Binding var wander: Bool
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -18,7 +17,6 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                 }
                 Section {
-                    Toggle(isOn: $wander) { Row("Walk around", "Off: it stays where you put it") }
                     Toggle(isOn: $sound) { Row("Sounds", "Always quiet when your iPhone is on silent") }
                 } footer: {
                     Text("The cat collects nothing about you and never uses the internet.")

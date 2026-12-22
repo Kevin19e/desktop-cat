@@ -93,7 +93,7 @@ struct CatWidgetView: View {
 struct CatLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CatAttributes.self) { context in
-            LockScreenCat(state: context.state)
+            LockScreenCat(state: context.state, breakTime: context.isStale)
                 .activityBackgroundTint(Color.night.opacity(0.85))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
@@ -103,8 +103,8 @@ struct CatLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text(context.state.cat.name).font(.system(size: 16, weight: .bold, design: .rounded))
-                        Text(context.state.mood.words).font(.system(size: 13, design: .rounded)).foregroundStyle(Color.soft)
+                        Text(context.state.name).font(.system(size: 16, weight: .bold, design: .rounded)).lineLimit(1)
+                        LiveWords(state: context.state, breakTime: context.isStale)
                     }
                     .padding(.trailing, 6)
                 }
@@ -114,7 +114,14 @@ struct CatLiveActivity: Widget {
             } compactLeading: {
                 Face(cat: context.state.cat).frame(height: 23)
             } compactTrailing: {
-                Image(systemName: context.state.mood.symbol).foregroundStyle(Color(hex: 0xC4B2FF))
+                if let until = context.state.focusUntil, until > .now, !context.isStale {
+                    Text(timerInterval: Date.now...until, countsDown: true)
+                        .monospacedDigit().font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .multilineTextAlignment(.trailing).frame(width: 44)
+                } else {
+                    Image(systemName: context.isStale ? "cup.and.saucer.fill" : context.state.mood.symbol)
+                        .foregroundStyle(Color(hex: 0xC4B2FF))
+                }
             } minimal: {
                 Face(cat: context.state.cat)
             }

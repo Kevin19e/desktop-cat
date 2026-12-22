@@ -33,6 +33,10 @@ final class CatBrain {
     private(set) var state = State.idle
     private(set) var showBowl = false
     private(set) var anim = Animator()
+    /// Chance of a heart by itself (good friends).
+    var affection = 0.0
+    /// You are working: it naps next to you.
+    private(set) var focusing = false
 
     /// Sounds ("meow", ...) and effects ("heart", "zzz", ...) to show, oldest first.
     private(set) var sounds: [String] = []
@@ -145,6 +149,35 @@ final class CatBrain {
         walk(to: goal, running: abs(goal - self.x) > 160 * w.unit)
     }
 
+    /// Stop here (Stay was chosen).
+    func stay() {
+        if state == .walk || state == .run { enter(.sit, "sit", between(5, 9)) }
+    }
+
+    /// Go for a walk now (Walk was chosen).
+    func stroll() {
+        if let w = world, [.idle, .sit, .look].contains(state) { start("walk", w) }
+    }
+
+    func startFocus() {
+        focusing = true
+        afterWake = nil
+        sleep()                                            // if it is busy, it lies down afterwards
+    }
+
+    func stopFocus(greeting: Bool = true) {
+        focusing = false
+        if state == .sleep {
+            afterWake = greeting ? { [unowned self] in greet() } : nil
+            wakeUp()
+        } else if greeting {
+            welcomeBack()
+        }
+    }
+
+    /// You just became better friends.
+    func celebrate() { effects += ["heart", "sparkle", "heart"] }
+
     func sleep() { goToSleep(.infinity) }
 
     private func goToSleep(_ seconds: Double) {
@@ -161,6 +194,7 @@ final class CatBrain {
 
     /// You are back after a while.
     func welcomeBack() {
+        if focusing { return }
         spirits = 1
         switch state {
         case .sleep:
@@ -302,6 +336,7 @@ final class CatBrain {
 
     private func next(_ w: World) {
         petsInARow = 0
+        if focusing { return sleep() }
         var options = Self.weights
             .filter { w.wander || ["idle", "sit", "look"].contains($0.name) }
             .map { (name: $0.name, weight: $0.weight * (personality.likes[$0.name] ?? 1)) }
@@ -309,6 +344,8 @@ final class CatBrain {
         if !w.night && random() < personality.chatty {
             effects.append("mew")
             sounds.append("mew")
+        } else if random() < affection {
+            effects.append("heart")
         }
         var pick = random() * options.reduce(0) { $0 + $1.weight }
         for option in options {

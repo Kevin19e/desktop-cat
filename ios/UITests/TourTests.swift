@@ -51,6 +51,33 @@ final class TourTests: XCTestCase {
         XCTAssert(app.state == .runningForeground)
     }
 
+    func testModesNameAndFocus() {
+        app.launchArguments = ["-cat", "tabby", "-testFocus", "12"]
+        app.launch()
+        XCTAssert(room.waitForExistence(timeout: 20))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Grey Tabby, New'")).firstMatch.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssert(field.waitForExistence(timeout: 5))
+        field.typeText("Mimi"); app.alerts.buttons["Save"].tap(); sleep(1)
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mimi'")).firstMatch.exists)
+
+        app.buttons["Stay here"].firstMatch.tap(); sleep(5)
+        for _ in 0..<8 {
+            XCTAssertFalse(["walking", "running"].contains(room.value as? String ?? ""), "it walks in stay mode")
+            sleep(1)
+        }
+        app.buttons["Walk around"].firstMatch.tap(); shot("16-walk-mode")
+
+        app.buttons["Focus"].firstMatch.tap(); sleep(1); shot("17-focus-menu")
+        app.buttons["25 minutes"].tap()
+        let allow = springboard.buttons["Allow"].firstMatch
+        if allow.waitForExistence(timeout: 4) { allow.tap() }
+        waitFor("sleeping"); shot("18-focus")
+        XCTAssert(app.alerts["Break time!"].waitForExistence(timeout: 20)); shot("19-break")
+        app.alerts.buttons.firstMatch.tap()
+        XCTAssert(app.buttons["Focus"].firstMatch.waitForExistence(timeout: 3))
+    }
+
     func testLiveActivity() throws {
         app.launch()
         XCTAssert(room.waitForExistence(timeout: 20))

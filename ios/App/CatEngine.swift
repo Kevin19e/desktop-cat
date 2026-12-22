@@ -104,6 +104,12 @@ final class CatEngine: ObservableObject {
         brain.carry(to: point.x, point.y + sprites.gripHeight * world.unit)
     }
 
+    /// Runs a command; true if the cat did it (a sleeping cat wakes up first, a fed-up one refuses).
+    func ask(_ command: (CatBrain) -> Void, for wanted: CatBrain.State) -> Bool {
+        command(brain)
+        return brain.state == wanted || brain.state == .wake
+    }
+
     func letGo(_ speed: CGSize) { brain.letGo(speed.width, speed.height, world) }
 
     // MARK: Drawing
