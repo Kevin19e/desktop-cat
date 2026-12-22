@@ -74,7 +74,7 @@ struct HomeView: View {
                 break
             }
         }
-        .sheet(isPresented: $showSettings) { SettingsView(size: $size, sound: $sound, wander: $wander) }
+        .sheet(isPresented: $showSettings) { SettingsView(size: $size, sound: $sound) }
         .sheet(isPresented: $showPlaces) { PlacesView() }
         .alert("What is your cat's name?", isPresented: $naming) {
             TextField("Name", text: $newName)
