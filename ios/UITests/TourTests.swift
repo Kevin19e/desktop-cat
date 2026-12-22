@@ -38,7 +38,13 @@ final class TourTests: XCTestCase {
         app.buttons["Feed"].tap(); waitFor("eating"); sleep(1); shot("02-feed")
         app.buttons["Play"].tap(); waitFor("playing"); sleep(1); shot("03-play")
         app.buttons["Sleep"].tap(); waitFor("sleeping"); sleep(4); shot("04-sleep")
-        at(0.5, 0.86).tap(); waitFor("purring"); shot("05-pet")
+        at(0.5, 0.86).tap()
+        let purrs = expectation(for: NSPredicate(format: "value == 'purring'"), evaluatedWith: room)
+        if XCTWaiter.wait(for: [purrs], timeout: 8) != .completed {    // it purrs for a few seconds only; a slow virtual iPhone can miss that
+            XCTAssertNotEqual(room.value as? String, "sleeping", "a touch does not wake it")
+            at(0.5, 0.84).tap(); waitFor("purring")
+        }
+        shot("05-pet")
 
         at(0.5, 0.84).press(forDuration: 0.1, thenDragTo: at(0.3, 0.3), withVelocity: .slow, thenHoldForDuration: 1.5)
         sleep(2); shot("06-dropped")
@@ -182,10 +188,12 @@ final class TourTests: XCTestCase {
         guard let row = rows.allElementsBoundByIndex.last(where: { $0.isHittable }) else {
             throw XCTSkip("cannot find the cat choice")
         }
-        row.tap(); sleep(2); shot("25-widget-cats")
-        let orange = springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'Orange Tabby'")).allElementsBoundByIndex.last { $0.isHittable }
+        row.tap()
+        let choices = springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'Orange Tabby'"))
+        _ = choices.firstMatch.waitForExistence(timeout: 40); sleep(1); shot("25-widget-cats")
+        let orange = choices.allElementsBoundByIndex.last { $0.isHittable }
         guard let orange else { throw XCTSkip("cannot find the orange cat") }
-        orange.tap(); sleep(2)
+        orange.tap(); sleep(3); shot("25-widget-chosen")
         XCUIDevice.shared.press(.home); sleep(3)                  // closes the edit screen; once more would go to the first page
         let changed = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Orange Tabby'")).firstMatch.waitForExistence(timeout: 60)
         shot("26-widget-orange")

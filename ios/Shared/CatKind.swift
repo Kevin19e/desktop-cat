@@ -1,7 +1,5 @@
-import AppIntents
-
 /// The five cats. The names match assets/cats/skins.json.
-enum CatKind: String, CaseIterable, Identifiable, Codable, AppEnum {
+enum CatKind: String, CaseIterable, Identifiable, Codable {
     case tabby, orange, tuxedo, siamese, fluffy
 
     var id: String { rawValue }
@@ -25,9 +23,4 @@ enum CatKind: String, CaseIterable, Identifiable, Codable, AppEnum {
         case .fluffy: "Professional napper"
         }
     }
-
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Cat"
-    static let caseDisplayRepresentations: [CatKind: DisplayRepresentation] = [
-        .tabby: "Grey Tabby", .orange: "Orange Tabby", .tuxedo: "Tuxedo", .siamese: "Siamese", .fluffy: "Fluffy Grey",
-    ]
 }

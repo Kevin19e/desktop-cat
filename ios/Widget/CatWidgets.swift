@@ -15,15 +15,23 @@ struct CatWidgetBundle: WidgetBundle {
 struct ChooseCat: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Choose your cat"
 
-    @Parameter(title: "Cat", default: .tabby)
-    var cat: CatKind
+    /// Its name as plain text: iOS 26 loses a CatKind on the way to the widget, which then always shows the first cat.
+    @Parameter(title: "Cat", optionsProvider: CatNames())
+    var cat: String?
+
+    var kind: CatKind { CatKind.allCases.first { $0.name == cat } ?? .tabby }
+}
+
+struct CatNames: DynamicOptionsProvider {
+    func results() async throws -> [String] { CatKind.allCases.map(\.name) }
+    func defaultResult() async -> String? { CatKind.tabby.name }
 }
 
 struct PetWidgetCat: AppIntent {
     static let title: LocalizedStringResource = "Pet the cat"
     static let isDiscoverable = false
 
-    /// Plain text: iOS 26 loses a CatKind on the way from the widget to here.
+    /// Plain text, for the same reason.
     @Parameter(title: "Cat")
     var cat: String
 
@@ -42,20 +50,20 @@ struct Moments: AppIntentTimelineProvider {
     }
 
     func snapshot(for choice: ChooseCat, in context: Context) async -> Moment {
-        Moment(date: .now, cat: choice.cat, sheet: "sit", index: 0, line: "Hello, you")
+        Moment(date: .now, cat: choice.kind, sheet: "sit", index: 0, line: "Hello, you")
     }
 
     func timeline(for choice: ChooseCat, in context: Context) async -> Timeline<Moment> {
-        let now = Date.now
-        var moments = [Moment.at(now, choice.cat)]
-        if let petted = UserDefaults.standard.object(forKey: "petted-\(choice.cat.rawValue)") as? Date,
+        let now = Date.now, cat = choice.kind
+        var moments = [Moment.at(now, cat)]
+        if let petted = UserDefaults.standard.object(forKey: "petted-\(cat.rawValue)") as? Date,
            now.timeIntervalSince(petted) < 30 {
-            moments = [.petted(choice.cat, now), .at(now.addingTimeInterval(30), choice.cat)]
+            moments = [.petted(cat, now), .at(now.addingTimeInterval(30), cat)]
         }
         let slot = (now.timeIntervalSince1970 / Moment.slotLength).rounded(.down) + 1
         for i in 0..<24 {                                  // the next 8 hours
             let date = Date(timeIntervalSince1970: (slot + Double(i)) * Moment.slotLength)
-            if date > moments.last!.date { moments.append(.at(date, choice.cat)) }
+            if date > moments.last!.date { moments.append(.at(date, cat)) }
         }
         return Timeline(entries: moments, policy: .atEnd)
     }
