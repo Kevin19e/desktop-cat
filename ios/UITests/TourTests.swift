@@ -100,7 +100,9 @@ final class TourTests: XCTestCase {
         let feed = springboard.buttons["Feed"].firstMatch
         if feed.waitForExistence(timeout: 5) {
             feed.tap()
-            let ate = springboard.staticTexts["Crunch, crunch"].firstMatch.waitForExistence(timeout: 30)   // a busy virtual iPhone is slow
+            // it eats for 5 seconds, then purrs; a busy virtual iPhone starts late and can miss the first
+            let fed = NSPredicate(format: "label IN {'Crunch, crunch', 'Purrrr'}")
+            let ate = springboard.staticTexts.matching(fed).firstMatch.waitForExistence(timeout: 90)
             shot("14-lock-screen-feed")
             XCTAssert(ate, "the Feed button did nothing")
         } else {
@@ -184,8 +186,8 @@ final class TourTests: XCTestCase {
         let orange = springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'Orange Tabby'")).allElementsBoundByIndex.last { $0.isHittable }
         guard let orange else { throw XCTSkip("cannot find the orange cat") }
         orange.tap(); sleep(2)
-        XCUIDevice.shared.press(.home); sleep(1); XCUIDevice.shared.press(.home)
-        let changed = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Orange Tabby'")).firstMatch.waitForExistence(timeout: 15)
+        XCUIDevice.shared.press(.home); sleep(3)                  // closes the edit screen; once more would go to the first page
+        let changed = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Orange Tabby'")).firstMatch.waitForExistence(timeout: 60)
         shot("26-widget-orange")
         XCTAssert(changed, "the widget did not change its cat")
     }
