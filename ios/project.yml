@@ -36,6 +36,7 @@ targets:
         UILaunchScreen: { UIColorName: Night }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
+        UIRequiresFullScreen: true
         ITSAppUsesNonExemptEncryption: false
     dependencies:
       - target: CatWidgets

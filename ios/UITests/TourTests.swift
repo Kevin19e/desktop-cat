@@ -86,16 +86,21 @@ final class TourTests: XCTestCase {
         sleep(1)
         XCTAssertEqual(toggle.value as? String, "1", "the Live Activity did not start")
         shot("10-live-on")
-        XCUIDevice.shared.press(.home); sleep(3); shot("11-island")
+        XCUIDevice.shared.press(.home); sleep(3); shot("11-island"); sleep(10); shot("11b-island-later")
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5); sleep(2); shot("12-island-open")
         XCUIDevice.shared.press(.home); sleep(1)
 
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton")); sleep(2)
-        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton")); sleep(3); shot("13-lock-screen")
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton")); sleep(3)
+        let allow = springboard.buttons["Allow"].firstMatch       // iOS asks this once
+        if allow.waitForExistence(timeout: 8) { shot("13-lock-screen-first"); allow.tap(); sleep(3) }
+        shot("13-lock-screen")
         let feed = springboard.buttons["Feed"].firstMatch
         if feed.waitForExistence(timeout: 5) {
-            feed.tap(); sleep(2); shot("14-lock-screen-feed")
-            XCTAssert(springboard.staticTexts["Crunch, crunch"].firstMatch.exists, "the Feed button did nothing")
+            feed.tap()
+            let ate = springboard.staticTexts["Crunch, crunch"].firstMatch.waitForExistence(timeout: 6)
+            shot("14-lock-screen-feed")
+            XCTAssert(ate, "the Feed button did nothing")
         } else {
             XCTFail("the cat is not on the Lock Screen")
         }
@@ -118,7 +123,9 @@ final class TourTests: XCTestCase {
         add.tap(); sleep(3)
         let search = springboard.searchFields.firstMatch
         guard search.waitForExistence(timeout: 6) else { shot("20-no-search"); throw XCTSkip("no search field") }
-        search.tap(); search.typeText("Desktop Cat"); sleep(3); shot("20-gallery")
+        search.tap(); sleep(2)
+        if !springboard.keyboards.firstMatch.exists { search.tap(); sleep(2) }
+        search.typeText("Desktop Cat"); sleep(3); shot("20-gallery")
         let found = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Desktop Cat' AND NOT (elementType == 45)"))
         let ours = found.allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > 150 }
         guard let ours else { throw XCTSkip("the widget is not in the search results") }
@@ -129,7 +136,10 @@ final class TourTests: XCTestCase {
         XCUIDevice.shared.press(.home); sleep(3); shot("22-widget-home")
         let widget = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Grey Tabby'")).firstMatch
         guard widget.waitForExistence(timeout: 4) else { throw XCTSkip("cannot find the placed widget") }
-        widget.tap(); sleep(2); shot("23-widget-petted")
-        XCTAssert(springboard.staticTexts["Purrrr"].firstMatch.exists || widget.label.contains("Purrrr"), "petting the widget did nothing: \(widget.label)")
+        widget.tap()
+        let purring = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Purrrr'")).firstMatch
+        let purred = purring.waitForExistence(timeout: 15)
+        shot("23-widget-petted")
+        XCTAssert(purred, "petting the widget did nothing: \(widget.label)")
     }
 }

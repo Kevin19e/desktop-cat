@@ -155,19 +155,26 @@ struct LiveButtons: View {
     let state: CatAttributes.ContentState
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button(intent: PetLiveCat()) { Label("Pet", systemImage: "heart.fill") }
-            Button(intent: FeedLiveCat()) { Label("Feed", systemImage: "fork.knife") }
+        HStack(spacing: 6) {
+            Button(intent: PetLiveCat()) { label("Pet", "heart.fill") }
+            Button(intent: FeedLiveCat()) { label("Feed", "fork.knife") }
             Button(intent: RestLiveCat()) {
-                Label(state.mood == .sleeping ? "Wake" : "Sleep", systemImage: state.mood == .sleeping ? "sun.max.fill" : "moon.zzz.fill")
+                state.mood == .sleeping ? label("Wake", "sun.max.fill") : label("Sleep", "moon.zzz.fill")
             }
         }
+        .buttonStyle(.plain)
+    }
+
+    private func label(_ title: String, _ symbol: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 11))
+            Text(title).fixedSize()
+        }
         .font(.system(size: 13, weight: .semibold, design: .rounded))
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .tint(Color(hex: 0xC4B2FF))
+        .foregroundStyle(Color(hex: 0xDCD0FF))
+        .padding(.horizontal, 10)
+        .frame(minHeight: 34)
+        .background(Color(hex: 0x4A3F78), in: Capsule())
     }
 }
 
@@ -197,14 +204,14 @@ struct LiveWords: View {
     }
 }
 
-/// The Live Activity on the Lock Screen.
+/// The Live Activity on the Lock Screen and in the opened Dynamic Island.
 struct LockScreenCat: View {
     let state: CatAttributes.ContentState
     var breakTime = false
 
     var body: some View {
-        HStack(spacing: 14) {
-            LivePose(state: state).frame(width: 104, height: 84, alignment: .bottom)
+        HStack(spacing: 12) {
+            LivePose(state: state).frame(width: 96, height: 80, alignment: .bottom)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(state.name).font(.system(size: 16, weight: .bold, design: .rounded)).lineLimit(1)
@@ -215,6 +222,5 @@ struct LockScreenCat: View {
             .foregroundStyle(.white)
             Spacer(minLength: 0)
         }
-        .padding(14)
     }
 }

@@ -48,8 +48,8 @@ struct Moments: AppIntentTimelineProvider {
         let now = Date.now
         var moments = [Moment.at(now, choice.cat)]
         if let petted = UserDefaults.standard.object(forKey: "petted-\(choice.cat.rawValue)") as? Date,
-           now.timeIntervalSince(petted) < 10 {
-            moments = [.petted(choice.cat, now), .at(now.addingTimeInterval(20), choice.cat)]
+           now.timeIntervalSince(petted) < 30 {
+            moments = [.petted(choice.cat, now), .at(now.addingTimeInterval(30), choice.cat)]
         }
         let slot = (now.timeIntervalSince1970 / Moment.slotLength).rounded(.down) + 1
         for i in 0..<24 {                                  // the next 8 hours
@@ -94,22 +94,13 @@ struct CatLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CatAttributes.self) { context in
             LockScreenCat(state: context.state, breakTime: context.isStale)
+                .padding(14)
                 .activityBackgroundTint(Color.night.opacity(0.85))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    LivePose(state: context.state).frame(width: 96, height: 66, alignment: .bottom)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(context.state.name).font(.system(size: 16, weight: .bold, design: .rounded)).lineLimit(1)
-                        LiveWords(state: context.state, breakTime: context.isStale)
-                    }
-                    .padding(.trailing, 6)
-                }
                 DynamicIslandExpandedRegion(.bottom) {
-                    LiveButtons(state: context.state).padding(.top, 6)
+                    LockScreenCat(state: context.state, breakTime: context.isStale).padding(.horizontal, 6)
                 }
             } compactLeading: {
                 Face(cat: context.state.cat).frame(height: 23)
