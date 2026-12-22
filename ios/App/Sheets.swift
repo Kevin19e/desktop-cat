@@ -42,7 +42,7 @@ struct PlacesView: View {
                 guide("On top of other apps", "pip.enter", [
                     "Tap Float on top, then open any other app.",
                     "Drag the little window where you like. Pinch it to change the size.",
-                    "Tap it and press pause: your cat naps. Press play and it walks on. The cross closes it.",
+                    "Tap it, then the cross, to close it. During a focus timer the cat naps there too.",
                 ])
                 guide("Home Screen", "apps.iphone", [
                     "Hold an empty place on your Home Screen.",

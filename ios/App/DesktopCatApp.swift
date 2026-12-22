@@ -37,7 +37,7 @@ struct HomeView: View {
         VStack(spacing: 0) {
             RoomView(engine: engine, size: size, wander: wander, sound: sound && !floating.on, paused: phase != .active,
                      name: friends.name(cat), pet: pet)
-                .background { FloatingSource(view: floating.view).aspectRatio(2, contentMode: .fit).accessibilityHidden(true) }
+                .background { FloatingSource(view: floating.source).aspectRatio(2, contentMode: .fit).accessibilityHidden(true) }
                 .ignoresSafeArea(edges: .top)
                 .overlay(alignment: .top) { header }
                 .overlay(alignment: .top) { newsBubble }

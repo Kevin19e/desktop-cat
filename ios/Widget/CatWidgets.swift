@@ -23,14 +23,15 @@ struct PetWidgetCat: AppIntent {
     static let title: LocalizedStringResource = "Pet the cat"
     static let isDiscoverable = false
 
+    /// Plain text: iOS 26 loses a CatKind on the way from the widget to here.
     @Parameter(title: "Cat")
-    var cat: CatKind
+    var cat: String
 
     init() {}
-    init(_ cat: CatKind) { self.cat = cat }
+    init(_ cat: CatKind) { self.cat = cat.rawValue }
 
     func perform() async throws -> some IntentResult {
-        UserDefaults.standard.set(Date.now, forKey: "petted-\(cat.rawValue)")
+        UserDefaults.standard.set(Date.now, forKey: "petted-\(cat)")
         return .result()
     }
 }

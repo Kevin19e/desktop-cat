@@ -56,10 +56,8 @@ final class PictureTests: XCTestCase {
             let brain = try XCTUnwrap(floating.engine).brain
             places.insert(Int(brain.x / 20))
             if i == 30 || i == 80 || i == 299 {
-                let image = CIImage(cvPixelBuffer: picture)
-                let drawn = try XCTUnwrap(CIContext().createCGImage(image, from: image.extent))
-                XCTAssertEqual(drawn.width, 720)
-                try write("floating-\(i)", UIImage(cgImage: drawn))
+                XCTAssertEqual(picture.cgImage?.width, 720)
+                try write("floating-\(i)", picture)
             }
             now += 1 / 15
         }

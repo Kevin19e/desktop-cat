@@ -167,5 +167,21 @@ final class TourTests: XCTestCase {
         let purred = purring.waitForExistence(timeout: 15)
         shot("23-widget-petted")
         XCTAssert(purred, "petting the widget did nothing: \(widget.label)")
+
+        // pick another cat
+        springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Grey Tabby'")).firstMatch.press(forDuration: 1.5); sleep(1)
+        let change = springboard.buttons["Edit Widget"].firstMatch
+        guard change.waitForExistence(timeout: 5) else { shot("24-no-edit"); throw XCTSkip("no Edit Widget button") }
+        change.tap(); sleep(2); shot("24-widget-edit")
+        let row = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Grey Tabby' OR value CONTAINS 'Grey Tabby'")).allElementsBoundByIndex.last { $0.isHittable }
+        guard let row else { throw XCTSkip("cannot find the cat choice") }
+        row.tap(); sleep(2); shot("25-widget-cats")
+        let orange = springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'Orange Tabby'")).allElementsBoundByIndex.last { $0.isHittable }
+        guard let orange else { throw XCTSkip("cannot find the orange cat") }
+        orange.tap(); sleep(2)
+        XCUIDevice.shared.press(.home); sleep(1); XCUIDevice.shared.press(.home)
+        let changed = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Orange Tabby'")).firstMatch.waitForExistence(timeout: 15)
+        shot("26-widget-orange")
+        XCTAssert(changed, "the widget did not change its cat")
     }
 }
