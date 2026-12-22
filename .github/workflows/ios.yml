@@ -53,6 +53,17 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test-without-building -scheme DesktopCat -destination "$WHERE" -derivedDataPath build -only-testing:DesktopCatUITests 2>&1 | grep -E "error:|Test Case.*(passed|failed|skipped)|Test skipped|\*\*|Executed"
+      - name: Film the cat walking by itself
+        if: always()
+        timeout-minutes: 5
+        run: |
+          phone="${WHERE##*id=}"; app=io.github.kevin19e.desktopcat
+          xcrun simctl terminate "$phone" $app || true
+          xcrun simctl launch "$phone" $app -cat orange -wander YES
+          sleep 3
+          xcrun simctl io "$phone" recordVideo --codec h264 --force shots/walking.mov & film=$!
+          sleep 40; kill -INT $film; wait $film || true
+          ls -la shots/walking.mov
       - uses: actions/upload-artifact@v4
         if: always()
         with:
