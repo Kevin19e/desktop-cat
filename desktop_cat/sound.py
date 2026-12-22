@@ -30,7 +30,7 @@ except ImportError:  # not Windows
     winsound = None
 
 RATE = 22050
-SOUNDS = ("meow", "purr", "crunch", "chirp", "hop")
+SOUNDS = ("meow", "mew", "purr", "crunch", "chirp", "hop")
 
 
 def find_backend() -> str | None:
@@ -53,13 +53,13 @@ def _envelope(i: int, n: int, attack: float, release: float) -> float:
     return max(0.0, a * r)
 
 
-def _meow() -> list[float]:
-    dur = 0.62
+def _meow(dur: float = 0.62, pitch: float = 1.0) -> list[float]:
     n = int(RATE * dur)
     out, phase = [], 0.0
     for i in range(n):
         u = i / n
         f0 = 430 + 330 * math.sin(math.pi * u ** 0.75) * (1 - 0.35 * u)
+        f0 *= pitch
         f0 += 9 * math.sin(2 * math.pi * 6 * i / RATE)
         formant = 800 + 900 * math.sin(math.pi * min(1.0, u * 1.3))   # "mi-a-ow"
         phase += 2 * math.pi * f0 / RATE
@@ -117,6 +117,7 @@ def _sweep(f_start: float, f_end: float, dur: float, harmonic: float) -> list[fl
 
 GENERATORS = {
     "meow": _meow,
+    "mew": lambda: _meow(0.34, 1.35),
     "purr": _purr,
     "crunch": _crunch,
     "chirp": lambda: _sweep(700, 1500, 0.18, 0.3),
@@ -124,10 +125,13 @@ GENERATORS = {
 }
 
 
+LOUDNESS = {"mew": 0.4}      # said to itself, not to you; the others are 1.0
+
+
 def render_wav(name: str, volume: float) -> bytes:
     samples = GENERATORS[name]()
     peak = max(1e-9, max(abs(s) for s in samples))
-    gain = 0.9 * max(0.0, min(1.0, volume)) / peak
+    gain = 0.9 * LOUDNESS.get(name, 1.0) * max(0.0, min(1.0, volume)) / peak
     data = struct.pack(f"<{len(samples)}h", *(int(s * gain * 32767) for s in samples))
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:

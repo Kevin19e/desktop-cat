@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtGui import QBitmap, QImage, QPixmap, QRegion
 
 from .animation import SPECS
 
@@ -32,9 +32,15 @@ class SpriteLibrary:
         except (OSError, ValueError) as exc:
             raise AssetError(f"Cannot read sprite manifest {manifest_path}: {exc}") from exc
 
-        self.frame_w, self.frame_h = manifest["frame_size"]
-        self.ground_y = manifest["ground_y"]
-        self.grab_point = tuple(manifest["animations"]["carry"].get("grab_point", (self.frame_w // 2, 10)))
+        # The sheets draw cats at different sizes; "size" evens them out.  The public
+        # measurements below are in that common size, at scale 1.
+        self.size = float(manifest.get("size", 1.0))
+        pixel_w, pixel_h = manifest["frame_size"]
+        self.frame_w, self.frame_h = pixel_w * self.size, pixel_h * self.size
+        self.ground_y = manifest["ground_y"] * self.size
+        grab = manifest["animations"]["carry"].get("grab_point", (pixel_w // 2, 10))
+        self.grab_point = tuple(v * self.size for v in grab)
+        self._heights: dict[tuple[str, int], float] = {}
         self._frames: dict[str, list[QImage]] = {}
         for name, info in manifest["animations"].items():
             images = []
@@ -42,9 +48,9 @@ class SpriteLibrary:
                 img = QImage(str(self.cat_dir / fn))
                 if img.isNull():
                     raise AssetError(f"Missing or unreadable sprite frame: {fn}")
-                if (img.width(), img.height()) != (self.frame_w, self.frame_h):
+                if (img.width(), img.height()) != (pixel_w, pixel_h):
                     raise AssetError(f"Frame {fn} is {img.width()}x{img.height()}, "
-                                     f"expected {self.frame_w}x{self.frame_h}")
+                                     f"expected {pixel_w}x{pixel_h}")
                 images.append(img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied))
             self._frames[name] = images
 
@@ -65,7 +71,7 @@ class SpriteLibrary:
         self._cache: dict[tuple, QPixmap] = {}
         log.info("Loaded cat '%s': %d animations (%d frames, %dx%d) and %d props",
                  skin, len(self._frames), sum(map(len, self._frames.values())),
-                 self.frame_w, self.frame_h, len(self._props))
+                 pixel_w, pixel_h, len(self._props))
 
     @staticmethod
     def _scaled(img: QImage, factor: float, dpr: float) -> QPixmap:
@@ -86,9 +92,18 @@ class SpriteLibrary:
         key = ("f", sheet, index, scale, dpr)
         pix = self._cache.get(key)
         if pix is None:
-            pix = self._scaled(self._frames[sheet][index], scale, dpr)
+            pix = self._scaled(self._frames[sheet][index], scale * self.size, dpr)
             self._cache[key] = pix
         return pix
+
+    def height(self, sheet: str, index: int) -> float:
+        """How tall the cat is in this frame, from its feet (at scale 1)."""
+        key = (sheet, index)
+        if key not in self._heights:
+            mask = QBitmap.fromImage(self._frames[sheet][index].createAlphaMask())
+            top = QRegion(mask).boundingRect().top()
+            self._heights[key] = self.ground_y - top * self.size
+        return self._heights[key]
 
     def prop(self, name: str, scale: float, dpr: float) -> QPixmap | None:
         img = self._props.get(name)

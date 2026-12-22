@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, 
                                QVBoxLayout, QWidget)
 
 from .animation import Animator
+from .personality import personality_of
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ QLabel { color: #f2eeff; }
 QLabel#title { font-size: 22px; font-weight: 700; }
 QLabel#hint { color: #b9b0d6; font-size: 12px; }
 QLabel#name { font-size: 14px; font-weight: 600; }
+QLabel#motto { color: #b9b0d6; font-size: 12px; }
 QFrame#card { background: #2a2540; border: 2px solid #2a2540; border-radius: 14px; }
 QFrame#card:hover { border-color: #6d5ca8; }
 QFrame#card[selected="true"] { border-color: #b48cff; background: #352d55; }
@@ -75,6 +77,10 @@ class CatCard(QFrame):
         lay.setContentsMargins(10, 12, 10, 12)
         lay.addWidget(self.image)
         lay.addWidget(name)
+        motto = QLabel(personality_of(self.skin_id).motto)
+        motto.setObjectName("motto")
+        motto.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(motto)
         self.set_selected(False)
         self.tick(0.0)
 

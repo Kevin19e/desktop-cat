@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
+from . import shortcuts, surroundings
 from .settings import SIZE_CHOICES, SPEED_CHOICES, VOLUME_CHOICES
 
 if TYPE_CHECKING:
@@ -36,10 +37,21 @@ class Controls:
         self.feed = act("Feed", cat.feed, "food_bowl")
         self.play = act("Play with yarn", cat.play, "sparkle")
         self.jump = act("Jump", cat.jump)
+        self.climb_now = act("Climb a window", cat.climb)
         self.sit = act("Sit", cat.sit)
         self.sleep = act("Go to sleep", cat.toggle_sleep, "emote_sweat")
         self.chase = act("Follow cursor", cat.set_chase, checkable=True, checked=s.chase)
         self.wander = act("Wander around", cat.set_wander, checkable=True, checked=s.wander)
+        self.climb = act("Climb windows by itself", cat.set_climb, checkable=True, checked=s.climb)
+        self.fullscreen = act("Hide during full-screen apps", cat.set_hide_fullscreen, checkable=True,
+                              checked=s.hide_fullscreen)
+        self.startup = act("Start with Windows", cat.set_startup, checkable=True,
+                           checked=shortcuts.starts_with_windows())
+        self.updates = act("Tell me about new versions", cat.set_check_updates, checkable=True,
+                           checked=s.check_updates)
+        self.check_now = act("Check for a new version now", cat.check_for_updates)
+        for action in (self.climb_now, self.climb, self.fullscreen, self.startup):
+            action.setVisible(surroundings.WINDOWS)
         self.gravity = act("Stay on the taskbar (gravity)", cat.set_gravity, checkable=True,
                            checked=s.gravity)
         self.show_hide = act("Hide cat", cat.toggle_visible)
@@ -83,12 +95,14 @@ class Controls:
         awake = not cat.brain.sleeping
         for action in (self.jump, self.sit):
             action.setEnabled(awake)
+        self.climb_now.setEnabled(cat.settings.climb and cat.settings.gravity)
         self.volume_group.setEnabled(cat.settings.sound and cat.sound.available)
 
     # -------------------------------------------------------------------- menus
     def _add_settings(self, menu: QMenu) -> None:
         menu.addAction(self.chase)
         menu.addAction(self.wander)
+        menu.addAction(self.climb)
         menu.addAction(self.gravity)
         speed = menu.addMenu("Animation speed")
         speed.addActions(self.speed_group.actions())
@@ -99,10 +113,12 @@ class Controls:
         volume = sound.addMenu("Volume")
         volume.addActions(self.volume_group.actions())
         sound.addAction(self.test_sound)
+        more = menu.addMenu("More")
+        more.addActions([self.startup, self.fullscreen, self.updates, self.check_now])
 
     def context_menu(self) -> QMenu:
         menu = QMenu()
-        menu.addActions([self.pet, self.feed, self.play, self.jump, self.sit, self.sleep])
+        menu.addActions([self.pet, self.feed, self.play, self.jump, self.climb_now, self.sit, self.sleep])
         menu.addSeparator()
         menu.addAction(self.change_cat)
         self._add_settings(menu)

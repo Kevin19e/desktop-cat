@@ -39,7 +39,7 @@ from __future__ import annotations
 import json
 import shutil
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -68,6 +68,7 @@ class Layout:
     blank: list[Box] = field(default_factory=list)    # whole areas to blank
     erase: list[Box] = field(default_factory=list)    # decorations touching a cat
     erase_pink: list[Box] = field(default_factory=list)  # pink hearts touching a cat (colour-only)
+    solid: list[Box] = field(default_factory=list)    # black fur the background leaks into
 
     def scaled(self, k: float) -> "Layout":
         if abs(k - 1.0) < 1e-3:
@@ -79,7 +80,8 @@ class Layout:
             min_cat_area=int(self.min_cat_area * k * k), min_cat_height=int(self.min_cat_height * k),
             carry_box=sc(self.carry_box) if self.carry_box else None,
             labels=[sc(b) for b in self.labels], blank=[sc(b) for b in self.blank],
-            erase=[sc(b) for b in self.erase], erase_pink=[sc(b) for b in self.erase_pink])
+            erase=[sc(b) for b in self.erase], erase_pink=[sc(b) for b in self.erase_pink],
+            solid=[sc(b) for b in self.solid])
 
 
 TABBY_LAYOUT = Layout(
@@ -132,13 +134,21 @@ COLOR_LAYOUT = Layout(
     erase_pink=[(724, 766, 1138, 1185)],   # heart touching the head, happy frame 2
 )
 
+# The tuxedo's black tail has the same colour as its sheet's background.
+TUXEDO_LAYOUT = replace(COLOR_LAYOUT, solid=[(143, 183, 672, 712), (143, 183, 1136, 1174),
+                                             (143, 183, 1410, 1446), (800, 862, 905, 965)])
+# "follow" cats that touch are cut along their outlines instead of straight through.
+SIAMESE_LAYOUT = replace(COLOR_LAYOUT, erase=COLOR_LAYOUT.erase + [(730, 860, 145, 147)])
+FLUFFY_LAYOUT = replace(COLOR_LAYOUT, erase=COLOR_LAYOUT.erase + [
+    (730, 860, 147, 148), (730, 793, 255, 256), (792, 793, 251, 256), (792, 860, 251, 252)])
+
 # id, display name, sheet, layout
 SKINS = [
     ("tabby",   "Grey Tabby",   "cat_sprite_sheet.png", TABBY_LAYOUT),
     ("orange",  "Orange Tabby", "sheets/orange.png",    COLOR_LAYOUT),
-    ("tuxedo",  "Tuxedo",       "sheets/tuxedo.png",    COLOR_LAYOUT),
-    ("siamese", "Siamese",      "sheets/siamese.png",   COLOR_LAYOUT),
-    ("fluffy",  "Fluffy Grey",  "sheets/fluffy.png",    COLOR_LAYOUT),
+    ("tuxedo",  "Tuxedo",       "sheets/tuxedo.png",    TUXEDO_LAYOUT),
+    ("siamese", "Siamese",      "sheets/siamese.png",   SIAMESE_LAYOUT),
+    ("fluffy",  "Fluffy Grey",  "sheets/fluffy.png",    FLUFFY_LAYOUT),
 ]
 
 # Props come from the tabby sheet's Extra panel (y0, y1, x0, x1).
@@ -163,10 +173,14 @@ def _border_connected(mask: np.ndarray) -> np.ndarray:
     return np.isin(labels, border[border != 0])
 
 
-def matte_black(rgb: np.ndarray, threshold: int = 10, ramp: int = 30) -> np.ndarray:
-    """RGBA from a sheet drawn on solid black."""
+def matte_black(rgb: np.ndarray, solid: list[Box], threshold: int = 10, ramp: int = 30) -> np.ndarray:
+    """RGBA from a sheet drawn on solid black.  Inside the ``solid`` boxes, black
+    fur that the background leaked into is closed again."""
     mx = rgb.max(axis=2)
     background = _border_connected(mx <= threshold)
+    for y0, y1, x0, x1 in solid:
+        fur = ~background[y0:y1, x0:x1]
+        background[y0:y1, x0:x1] &= ~ndimage.binary_closing(fur, structure=EIGHT, iterations=6)
     alpha = np.where(background, 0.0, 1.0)
     near_bg = ndimage.binary_dilation(background, structure=EIGHT, iterations=2) & ~background
     alpha[near_bg] = np.clip((mx[near_bg] - threshold) / ramp, 0.0, 1.0)
@@ -193,7 +207,13 @@ def remove_white_background(rgba: np.ndarray) -> np.ndarray:
 def blank_labels(rgb: np.ndarray, layout: Layout) -> None:
     """Paint label pills, their purple glow and blank areas black (in place)."""
     for y0, y1, x0, x1 in layout.labels:
-        rgb[max(0, y0 - 3):y1 + 3, max(0, x0 - 3):x1 + 3] = 0
+        # Ear tips start right under the pill, so its last rows lose only the border.
+        rgb[max(0, y0 - 3):y1 - 4, max(0, x0 - 3):x1 + 3] = 0
+        rim = rgb[y1 - 4:y1 + 3, max(0, x0 - 3):x1 + 3].astype(int)
+        rim[(rim[..., 2] > rim[..., 0] + 3) & (rim[..., 2] > rim[..., 1] + 3)] = 0
+        # what is left of the pill's border is a long flat line; an ear tip never is
+        rim[ndimage.binary_opening(rim.max(axis=2) > 6, structure=np.ones((1, 18)))] = 0
+        rgb[y1 - 4:y1 + 3, max(0, x0 - 3):x1 + 3] = rim
         glow = rgb[y1 + 3:y1 + 18, x0:x1].astype(int)       # dark purple tab under the pill
         r, g, b = glow[..., 0], glow[..., 1], glow[..., 2]
         purple = (glow.max(axis=2) < 90) & (b >= r - 4) & (b > g + 5)
@@ -219,7 +239,7 @@ def load_sheet(path: Path, layout: Layout) -> tuple[np.ndarray, Layout]:
             heart = ndimage.binary_dilation(heart, structure=EIGHT) & (box.max(axis=2) < 130) | heart
             box[heart] = 0
             rgb[y0:y1, x0:x1] = box
-        return matte_black(rgb), layout
+        return matte_black(rgb, layout.solid), layout
     rgba = remove_white_background(np.asarray(img).copy())
     for y0, y1, x0, x1 in layout.erase:
         rgba[y0:y1, x0:x1] = 0
@@ -362,6 +382,10 @@ def build_canvas(cats: dict[str, list[dict]]) -> tuple[int, int, dict]:
     return w + w % 2, h + h % 2, placements
 
 
+# Cats are drawn at different sizes on their sheets.  The app shows every cat with
+# its sitting height scaled to this many pixels (manifest "size").
+SITTING_HEIGHT = 115
+
 ORDER = ["idle", "sit", "look_around", "walk", "run", "sleep", "wake",
          "jump", "play", "follow", "happy", "carry"]
 
@@ -388,6 +412,8 @@ def save_frames(skin_dir: Path, cats, w, h, placements, source: str) -> dict:
         manifest["animations"][name] = {"frames": files,
                                         "anchor": "top" if name == "carry" else "bottom"}
     manifest["animations"]["carry"]["grab_point"] = [w // 2, MARGIN + 6]
+    y0, y1, _x0, _x1 = bbox(cats["idle"][0]["img"][..., 3] >= SOLID_ALPHA)
+    manifest["size"] = round(SITTING_HEIGHT / (y1 - y0), 3)
     (skin_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
 

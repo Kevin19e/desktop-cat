@@ -84,6 +84,15 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(Settings.load(path), Settings())
 
 
+class DamagedSettingsTests(unittest.TestCase):
+    def test_impossible_numbers_are_ignored(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s.json"
+            path.write_text('{"pos_x": NaN, "pos_y": 1e999, "speed": NaN, "last_update_check": -Infinity}')
+            s = Settings.load(path)
+        self.assertEqual((s.pos_x, s.pos_y, s.speed, s.last_update_check), (None, None, 1.0, 0.0))
+
+
 class SoundTests(unittest.TestCase):
     def test_all_sounds_render_valid_wav(self):
         for name in GENERATORS:
@@ -144,7 +153,7 @@ class QtSmokeTests(unittest.TestCase):
         from desktop_cat.sprites import SpriteLibrary
 
         with tempfile.TemporaryDirectory() as d:
-            settings = Settings(sound=False)
+            settings = Settings(sound=False, climb=False)      # real windows would interfere
             cat = DesktopCat(self.qapp, SpriteLibrary(ASSETS), settings, Path(d) / "s.json")
             cat.start()
             for action in (cat.pet, cat.feed, cat.play, cat.jump, cat.sit, cat.toggle_sleep, cat.toggle_sleep):
@@ -180,6 +189,91 @@ class QtSmokeTests(unittest.TestCase):
             cat.shutdown()
             cat.window.close()
             self.assertTrue((Path(d) / "s.json").exists())
+
+
+class SurroundingsTests(unittest.TestCase):
+    def test_only_uncovered_edges_count(self):
+        from desktop_cat.surroundings import Box, open_stretches
+        front = Box(1, 300, 100, 600, 500)
+        back = Box(2, 100, 200, 1000, 700)
+        found = [(w.id, a, b) for w, a, b in open_stretches([front, back])]
+        self.assertEqual(found, [(1, 300, 600), (2, 100, 300), (2, 600, 1000)])
+        maximised = Box(3, 0, 0, 1920, 1020)
+        self.assertEqual([w.id for w, _a, _b in open_stretches([maximised, front, back])], [3])
+
+    def test_asking_the_system_works(self):
+        from desktop_cat import surroundings
+        self.assertIsInstance(surroundings.list_windows(), list)
+        surroundings.fullscreen_box()
+        idle = surroundings.idle_seconds()
+        if sys.platform in ("win32", "darwin"):
+            self.assertGreaterEqual(idle, 0.0)
+
+    def test_newer_versions(self):
+        from desktop_cat.updates import newer_version
+        self.assertEqual(newer_version(b'{"tag_name": "v2.1.0"}', "2.0.0"), "2.1.0")
+        self.assertEqual(newer_version(b'{"tag_name": "v2.0.10"}', "2.0.9"), "2.0.10")
+        for reply in (b'{"tag_name": "v2.0.0"}', b'{"tag_name": "v1.9"}', b"[]", b"oops",
+                      b'{"tag_name": "https://evil.example"}', b'{"tag_name": 7}'):
+            self.assertIsNone(newer_version(reply, "2.0.0"))
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows start-up folder")
+    def test_start_with_windows(self):
+        from unittest import mock
+        from desktop_cat import shortcuts
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, APPDATA=d):
+            self.assertFalse(shortcuts.starts_with_windows())
+            shortcuts.set_start_with_windows(True)
+            self.assertTrue(shortcuts.starts_with_windows())
+            shortcuts.set_start_with_windows(False)
+            self.assertFalse(shortcuts.starts_with_windows())
+
+
+class LivingOnWindowsTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+        cls.qapp = QApplication.instance() or QApplication([])
+
+    def make(self, folder, skin="tabby", **kw):
+        from desktop_cat.app import DesktopCat
+        from desktop_cat.sprites import SpriteLibrary
+        cat = DesktopCat(self.qapp, SpriteLibrary(ASSETS, skin), Settings(sound=False, skin=skin, **kw),
+                         Path(folder) / "s.json")
+        self.addCleanup(cat.window.close)
+        return cat
+
+    def test_steps_aside_for_full_screen_and_comes_back(self):
+        from unittest import mock
+        from desktop_cat import surroundings
+        with tempfile.TemporaryDirectory() as d:
+            cat = self.make(d, climb=False)
+            cat.start()
+            film = surroundings.Box(9, -10, -10, 9000, 9000)
+            with mock.patch.object(surroundings, "fullscreen_box", return_value=film):
+                for expected in (True, False):           # not for a brief flash, but soon after
+                    cat._looked_at = -1e9
+                    cat._tick()
+                    self.assertEqual(cat.window.isVisible(), expected)
+            with mock.patch.object(surroundings, "fullscreen_box", return_value=None):
+                cat._looked_at = -1e9
+                cat._tick()
+            self.assertTrue(cat.window.isVisible())
+            self.assertTrue(cat.settings.visible)
+            self.assertEqual(cat._error_count, 0)
+            cat.shutdown()
+
+    def test_effects_float_above_every_head(self):
+        with tempfile.TemporaryDirectory() as d:
+            for skin in SKINS:
+                cat = self.make(d, skin["id"])
+                cat.brain._enter("happy", "happy", 5)
+                cat.window.show()
+                cat.brain._emit("particle", "heart")
+                cat._handle_events()
+                ears = cat.window.foot.y() - cat.library.height("happy", 0)
+                self.assertLessEqual(cat.effects.items[0].y, ears, skin["id"])
+                self.assertAlmostEqual(cat.library.height("idle", 0), 115, delta=6)
 
 
 class PickerTests(unittest.TestCase):

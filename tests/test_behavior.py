@@ -4,7 +4,8 @@ import random
 import unittest
 
 from desktop_cat.animation import SPECS, Animator
-from desktop_cat.behavior import BODY_HALF_WIDTH, CatBrain, World
+from desktop_cat.behavior import BODY_HALF_WIDTH, WEIGHTS, CatBrain, Ledge, World
+from desktop_cat.personality import PERSONALITIES
 
 
 def world(**kw) -> World:
@@ -167,6 +168,170 @@ class BrainTests(unittest.TestCase):
         self.brain.update(0.01, world(right=1280, floor=680))
         self.assertLessEqual(self.brain.x, 1280 - BODY_HALF_WIDTH)
         self.assertEqual(self.brain.y, 680)
+
+
+def edge(id=1, left=400.0, right=1100.0, y=600.0) -> Ledge:
+    return Ledge(id, left, right, y, left, right - left)
+
+
+class ClimbTests(unittest.TestCase):
+    def setUp(self):
+        self.brain = CatBrain(random.Random(3))
+        self.brain.place(300, 1040)
+
+    def climb_up(self, *ledges):
+        w = world(ledges=ledges)
+        self.brain.update(0.03, w)
+        self.brain.climb()
+        for _ in range(900):
+            self.brain.update(1 / 30, w)
+            if self.brain.perch and self.brain.state == "land":
+                return w
+        self.fail(f"never got up: {self.brain.state}")
+
+    def test_climbs_onto_a_window_and_stands_on_its_edge(self):
+        self.climb_up(edge())
+        self.assertEqual(self.brain.y, 600)
+        self.assertTrue(400 <= self.brain.x <= 1100)
+
+    def test_lives_on_the_window_without_walking_off(self):
+        w = self.climb_up(edge())
+        for _ in range(20000):
+            self.brain.update(0.05, w)
+            if self.brain.perch and self.brain.state not in ("jump", "leap"):
+                self.assertEqual(self.brain.y, 600)
+                self.assertTrue(400 + BODY_HALF_WIDTH <= self.brain.x <= 1100 - BODY_HALF_WIDTH)
+
+    def test_falls_when_the_window_closes(self):
+        self.climb_up(edge())
+        self.brain.update(0.03, world())
+        self.assertEqual(self.brain.state, "fall")
+        run(self.brain, world(), 2)
+        self.assertEqual(self.brain.y, 1040)
+
+    def test_sleeping_cat_falls_too_when_the_window_closes(self):
+        w = self.climb_up(edge())
+        self.brain.go_to_sleep()
+        run(self.brain, w, 2)
+        self.assertEqual((self.brain.state, self.brain.y), ("sleep", 600))
+        run(self.brain, world(), 2)
+        self.assertEqual(self.brain.y, 1040)
+
+    def test_falls_when_another_window_covers_the_spot(self):
+        self.climb_up(edge())
+        self.brain.x = 900
+        self.brain.update(0.03, world(ledges=(edge(right=700),)))
+        self.assertEqual(self.brain.state, "fall")
+
+    def test_rides_a_slowly_moved_window(self):
+        self.climb_up(edge())
+        x = self.brain.x
+        for step in range(1, 21):
+            self.brain.update(0.033, world(ledges=(edge(left=400 + 10 * step, right=1100 + 10 * step,
+                                                        y=600 + 5 * step),)))
+        self.assertIsNotNone(self.brain.perch)
+        self.assertEqual(self.brain.y, 700)
+        self.assertAlmostEqual(self.brain.x, x + 200, delta=5)
+
+    def test_is_shaken_off_by_a_fast_move(self):
+        self.climb_up(edge())
+        self.brain.update(0.033, world(ledges=(edge(left=100, right=800),)))
+        self.assertEqual(self.brain.state, "fall")
+
+    def test_resizing_the_window_does_not_drag_the_cat(self):
+        self.climb_up(edge())
+        self.brain.x = x = 900
+        self.brain._enter("sit", "sit", 99)
+        self.brain.update(0.033, world(ledges=(edge(left=380),)))
+        self.assertEqual(self.brain.x, x)
+
+    def test_maximised_window_gives_no_room(self):
+        self.climb_up(edge())
+        self.brain.update(0.033, world(ledges=(edge(left=0, right=1920, y=0),)))
+        run(self.brain, world(ledges=(edge(left=0, right=1920, y=0),)), 2)
+        self.assertEqual(self.brain.y, 1040)
+
+    def test_dropped_onto_a_window_it_stays_there(self):
+        w = world(ledges=(edge(),))
+        for y in (200, 620):                      # above the edge, and just below it
+            self.brain.begin_carry()
+            self.brain.carry_to(700, y)
+            self.brain.release(0, 0, w)
+            run(self.brain, w, 1)
+            self.assertEqual(self.brain.y, 600)
+
+    def test_target_window_closing_mid_leap(self):
+        w = world(ledges=(edge(),))
+        self.brain.update(0.03, w)
+        self.brain.climb()
+        while self.brain.state != "leap":
+            self.brain.update(0.03, w)
+        run(self.brain, w, 0.4)
+        run(self.brain, world(), 3)
+        self.assertEqual(self.brain.y, 1040)
+        self.assertIsNone(self.brain.perch)
+
+    def test_nothing_to_climb_shows_a_question_mark(self):
+        self.brain.update(0.03, world())
+        self.brain.drain_events()
+        self.brain.climb()
+        self.assertIn(("particle", "emote_question"), self.brain.drain_events())
+
+    def test_switched_off_means_off(self):
+        w = world(ledges=(edge(),), climb=False)
+        for _ in range(20000):
+            self.brain.update(0.1, w)
+            self.assertIsNone(self.brain.perch)
+
+    def test_chasing_from_a_window_hops_down(self):
+        self.climb_up(edge())
+        w = world(ledges=(edge(),), chase=True, cursor=(1700.0, 900.0))
+        run(self.brain, w, 0.6)
+        self.brain._enter("idle", "idle", 0.1)
+        run(self.brain, w, 15)
+        self.assertEqual(self.brain.y, 1040)
+        self.assertLess(abs(self.brain.x - 1700), 70)
+
+    def test_cursor_on_another_screen_does_not_make_it_run_on_the_spot(self):
+        w = world(chase=True, cursor=(3500.0, 500.0))
+        run(self.brain, w, 30)
+        self.assertEqual(self.brain.state, "follow")
+
+
+class CharacterTests(unittest.TestCase):
+    def test_naps_when_nobody_is_there_and_greets_you_back(self):
+        brain = CatBrain(random.Random(1))
+        brain.place(300, 1040)
+        brain._enter("idle", "idle", 5)
+        brain.update(0.1, world(away=400.0))
+        self.assertEqual(brain.state, "sleep")
+        run(brain, world(away=4000.0), 1500)
+        self.assertEqual(brain.state, "sleep")
+        brain.drain_events()
+        run(brain, world(away=0.0, cursor=(1500.0, 500.0)), 12)
+        self.assertGreater(brain.x, 1300)                # came running
+        self.assertIn(("particle", "heart"), brain.drain_events())
+
+    def test_a_cat_you_put_to_bed_stays_asleep(self):
+        brain = CatBrain(random.Random(1))
+        brain.place(300, 1040)
+        brain.go_to_sleep()
+        run(brain, world(away=900.0), 5)
+        run(brain, world(away=0.0), 5)
+        self.assertEqual(brain.state, "sleep")
+
+    def test_tuxedo_has_limited_patience(self):
+        brain = CatBrain(random.Random(1), PERSONALITIES["tuxedo"])
+        for _ in range(5):
+            brain.pet()
+        self.assertEqual(brain.state, "look")
+        self.assertIn(("particle", "emote_angry"), brain.drain_events())
+
+    def test_every_cat_has_a_personality(self):
+        self.assertEqual(set(PERSONALITIES), {"tabby", "orange", "tuxedo", "siamese", "fluffy"})
+        for p in PERSONALITIES.values():
+            self.assertTrue(p.motto)
+            self.assertLessEqual(set(p.likes), set(WEIGHTS))
 
 
 if __name__ == "__main__":

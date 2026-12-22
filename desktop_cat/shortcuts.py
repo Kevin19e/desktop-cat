@@ -70,13 +70,30 @@ def default_folders() -> list[Path]:
     return [Path(p) for p in out.split("|") if p]
 
 
-def create_shortcuts(folders: list[Path] | None = None) -> list[Path]:
+def startup_folder() -> Path:
+    return Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+
+
+def starts_with_windows() -> bool:
+    return sys.platform == "win32" and (startup_folder() / f"{APP_DISPLAY_NAME}.lnk").exists()
+
+
+def set_start_with_windows(on: bool) -> None:
+    """A normal shortcut in the user's Startup folder: easy to see and to remove."""
+    if on:
+        create_shortcuts([startup_folder()], extra_args="--startup")
+    else:
+        (startup_folder() / f"{APP_DISPLAY_NAME}.lnk").unlink(missing_ok=True)
+        log.info("Removed from Windows start-up")
+
+
+def create_shortcuts(folders: list[Path] | None = None, extra_args: str = "") -> list[Path]:
     if sys.platform != "win32":
         raise RuntimeError("Shortcuts are only supported on Windows")
     folders = folders if folders is not None else default_folders()
     target, args, workdir, icon = launch_command()
     env = dict(os.environ, DC_FOLDERS="|".join(str(f) for f in folders), DC_NAME=APP_DISPLAY_NAME,
-               DC_TARGET=target, DC_ARGS=args, DC_WORKDIR=workdir, DC_ICON=icon)
+               DC_TARGET=target, DC_ARGS=f"{args} {extra_args}".strip(), DC_WORKDIR=workdir, DC_ICON=icon)
     _powershell(_PS_SCRIPT, env)
     created = [f / f"{APP_DISPLAY_NAME}.lnk" for f in folders]
     log.info("Created shortcuts: %s", ", ".join(str(p) for p in created))

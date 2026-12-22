@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
@@ -15,12 +16,22 @@ SIZE_CHOICES = {"Small": 0.75, "Normal": 1.0, "Large": 1.5, "Huge": 2.0}
 VOLUME_CHOICES = {"Quiet": 0.25, "Medium": 0.55, "Loud": 1.0}
 
 
+def _is_number(value) -> bool:
+    """A real, finite number (JSON files can also hold NaN and Infinity)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 @dataclass
 class Settings:
     visible: bool = True
     chase: bool = False          # follow the mouse cursor
     wander: bool = True          # walk around on its own
     gravity: bool = True         # stay on the taskbar / fall when dropped
+    climb: bool = True           # jump onto other windows
+    hide_fullscreen: bool = True # step aside for films, games and slides
+    check_updates: bool = True   # ask GitHub once a day for a newer version
+    last_update_check: float = 0.0
+    announced_version: str = ""  # newest version already mentioned
     speed: float = 1.0           # animation + movement speed multiplier
     scale: float = 1.0           # cat size multiplier
     sound: bool = True
@@ -51,19 +62,23 @@ class Settings:
 
     def _sanitize(self) -> None:
         defaults = Settings()
-        for name in ("visible", "chase", "wander", "gravity", "sound", "welcomed", "ask_skin"):
+        for name in ("visible", "chase", "wander", "gravity", "sound", "welcomed", "ask_skin",
+                     "climb", "hide_fullscreen", "check_updates"):
             if not isinstance(getattr(self, name), bool):
                 setattr(self, name, getattr(defaults, name))
-        for name, lo, hi in (("speed", 0.25, 3.0), ("scale", 0.5, 3.0), ("volume", 0.0, 1.0)):
+        for name, lo, hi in (("speed", 0.25, 3.0), ("scale", 0.5, 3.0), ("volume", 0.0, 1.0),
+                             ("last_update_check", 0.0, 1e11)):
             value = getattr(self, name)
-            if not isinstance(value, (int, float)) or isinstance(value, bool):
+            if not _is_number(value):
                 value = getattr(defaults, name)
             setattr(self, name, float(min(hi, max(lo, value))))
+        if not isinstance(self.announced_version, str):
+            self.announced_version = ""
         if not isinstance(self.skin, str) or not self.skin.isidentifier():
             self.skin = defaults.skin
         for name in ("pos_x", "pos_y"):
             value = getattr(self, name)
-            if value is not None and (not isinstance(value, (int, float)) or isinstance(value, bool)):
+            if value is not None and not (_is_number(value) and abs(value) < 1e6):
                 setattr(self, name, None)
 
     def save(self, path: Path) -> None:

@@ -4,8 +4,22 @@ A small pixel cat that lives on your **Windows or Mac** desktop. It walks and ru
 the taskbar (or above the Dock), sits, looks around, plays with a ball of yarn, naps, follows your
 mouse if you want it to, and purrs when you pet it.
 
-**Five cats to choose from:** Grey Tabby, Orange Tabby, Tuxedo, Siamese and
-Fluffy Grey. A picker opens when you start the app.
+**New in 2.0: it lives on your windows.** On Windows the cat jumps onto your open
+windows, walks along the top edge, naps there, rides along when you move the
+window, and falls off when you close it.
+
+**Five cats, five characters.** A picker opens when you start the app.
+
+| Cat | Character |
+|---|---|
+| Grey Tabby | Curious explorer: always looking around and climbing |
+| Orange Tabby | Pure chaos: runs, jumps, plays, never sits for long |
+| Tuxedo | Very dignified: mostly sits, and has had enough after a few pets |
+| Siamese | Never stops talking |
+| Fluffy Grey | Professional napper |
+
+**It notices you.** When nobody has used the computer for five minutes the cat
+naps too, and greets you when you return. Late at night it gets sleepy.
 
 ![The five cats](docs/cats.png)
 
@@ -46,8 +60,9 @@ tray menu also works.)
 
 > **Windows SmartScreen** may say "Windows protected your PC" because the exe
 > isn't code-signed. Click **More info → Run anyway**. The app needs no
-> installation, no admin rights and no internet, and it only writes its
-> settings and log to `%APPDATA%\DesktopCat`.
+> installation and no admin rights, and it only writes its settings and log to
+> `%APPDATA%\DesktopCat`. It works without internet; see [Privacy](#privacy)
+> for the one optional request it makes.
 
 To remove it, turn it off and delete the folder (and optionally
 `%APPDATA%\DesktopCat`).
@@ -128,8 +143,8 @@ creates:
 
 The exe needs no Python installation on the target PC.
 
-To start the cat with Windows, press `Win+R`, type `shell:startup`, and put a
-shortcut to `run.bat` or `DesktopCat.exe` in that folder.
+To start the cat with Windows, right-click it → **More → Start with Windows**.
+It then starts with your last cat, without showing the picker.
 
 The Mac app (`DesktopCat.app`) is built by GitHub Actions on a Mac; see
 `.github/workflows/build.yml` for the PyInstaller command if you want to build
@@ -143,14 +158,17 @@ it yourself.
 |---|---|
 | **Left-click** the cat | Pet it: it purrs with hearts |
 | **Drag** the cat | It is picked up by the scruff, and falls back to the taskbar when you let go. A quick fling throws it a little |
+| **Drop** the cat on a window's top edge | It stays up there (Windows) |
+| **Close or shake** the window it stands on | It falls off |
 | **Right-click** the cat | Interaction menu |
 | Right-click → **Change cat…** | Switch to another of the five cats |
 | Tray icon **left-click** | Show / hide the cat |
 | Tray icon **right-click** | Tray menu |
 
-**Right-click menu:** Pet, Feed, Play with yarn, Jump, Sit, Go to sleep / Wake
-up, Change cat…, Follow cursor, Wander around, Stay on the taskbar (gravity), Animation
-speed, Cat size, Sound, Create shortcut (one-click on/off), Hide cat, Exit.
+**Right-click menu:** Pet, Feed, Play with yarn, Jump, Climb a window, Sit, Go to
+sleep / Wake up, Change cat…, Follow cursor, Wander around, Climb windows by itself,
+Stay on the taskbar (gravity), Animation speed, Cat size, Sound, More (Start with
+Windows, Hide during full-screen apps, Tell me about new versions), Create shortcut (one-click on/off), Hide cat, Exit.
 
 **Tray menu:** Show/Hide cat, Sleep/Wake, Pet, Feed, Play, Change cat…,
 Follow cursor, Wander around, Gravity, Animation speed (0.5x–2x), Cat size
@@ -162,6 +180,14 @@ walks or runs to random spots, plays with yarn and does little hops. It gets
 sleepy over time, curls up for a nap with floating Zzz, then wakes up with a
 stretch. Feeding, petting or playing with a sleeping cat wakes it first.
 
+**Climbing (Windows only for now):** the cat needs a window with a visible top edge
+and room above it. A maximised window has neither, so then it stays on the
+taskbar. It climbs by itself only while **Wander around** is on; **Climb a
+window** in the menu always works.
+
+**Full-screen apps:** the cat steps aside for films, games and slides, and comes
+back afterwards (Windows; can be switched off under **More**).
+
 **Follow cursor:** the cat walks (or runs, if you're far away) toward the mouse
 pointer, then sits beside it looking up. It stops next to the pointer, never on
 top of it, so it doesn't block your clicks.
@@ -172,6 +198,18 @@ cursor it walks to it anywhere on screen.
 The cat never takes keyboard focus. Clicks on the transparent area around it
 pass through to the window underneath, so it doesn't get in the way of your
 work.
+
+---
+
+## Privacy
+
+- To climb windows, the app asks Windows for their positions and types. It never
+  reads window titles or contents.
+- To know whether you are there, it asks how long ago the mouse or keyboard was
+  last used, never what was typed.
+- Once a day it asks GitHub for the newest version number, and shows a message if
+  there is one. Nothing about you is sent and nothing is installed. Switch it off
+  with **More → Tell me about new versions**.
 
 ---
 
@@ -213,7 +251,8 @@ automatically, not guessed:
 4. The remaining shapes are cats. Each is assigned to an animation by its row
    and column on the sheet, then checked against the expected frame count.
    Cats that touch on the sheet (the Follow row's tails) are split at the
-   narrowest column between them.
+   narrowest column between them, or along their outlines where that would
+   clip one.
 5. Each frame keeps its own soft edge and is pasted **1:1, without any
    resampling**, into one canvas per cat. Frames are centred on the
    cat's body and stand on a common ground line, so nothing stretches and the
@@ -269,9 +308,11 @@ pose, the closest existing frames are used:
   4, the heart in happy frame 2 (orange and fluffy sheets) and a small star in
   follow frame 4. All Zzz, hearts, sparkles and "!" are now drawn as separate
   effects.
-- **Size:** each cat is shown at its sheet's own pixel size (no resampling),
-  so the four newer cats are about 15% bigger than the grey tabby. Use
-  **Cat size** to adjust.
+- **Size:** the sheets draw the cats at different sizes. The frames keep their
+  original pixels, and the app scales every cat to the same sitting height
+  (`size` in each `manifest.json`).
+- **Climbing:** there are no climbing frames, so the cat leaps up to a window with
+  its *jump* frames.
 - **Black-background sheets:** the tuxedo's black fur and the background are
   separated by brightness, so a few edge pixels of very dark fur can be
   slightly see-through.
@@ -281,10 +322,9 @@ pose, the closest existing frames are used:
 - **Facing left:** all frames face right on the sheet. Walking or running left
   shows a mirrored copy, which is an exact flip, not a distortion.
 - The artwork is pixel *style* (not a strict pixel grid) with slight image
-  compression. At "Normal" size on 100%/200% displays it is drawn pixel for
-  pixel. Other sizes and scaling factors use smooth scaling, which keeps the
-  shape exact but is slightly soft.
-- **Sounds** are synthesized by the app (meow, purr, crunch, chirp, hop),
+  compression. It is drawn with smooth scaling, which keeps the shape exact but
+  is slightly soft.
+- **Sounds** are synthesized by the app (meow, mew, purr, crunch, chirp, hop),
   because no sound files were supplied. Volume has three levels.
 
 ---
@@ -296,10 +336,13 @@ main.py                    entry point, logging, last-resort error dialog
 desktop_cat/
   app.py                   controller: timer loop, screens, drag, commands
   behavior.py              the cat's brain: state machine (no Qt, unit tested)
+  personality.py           what makes each cat different
+  surroundings.py          window edges, full-screen apps, idle time
+  updates.py               "is there a newer version?"
   animation.py             frame sequences and timings
   cat_window.py            transparent, frameless, always-on-top window + mouse
   sprites.py               loads frames/props, caches scaled pixmaps
-  effects.py               hearts, sparkles, Zzz, "!"
+  effects.py               hearts, sparkles, Zzz, "mew!"
   menus.py                 right-click menu and system tray
   picker.py                "Choose your cat" window
   shortcuts.py             Desktop/Start-menu shortcut (Windows, one-click on/off)
@@ -324,7 +367,8 @@ One timer drives everything. It runs at about 30 fps only while the cat moves
 or effects are on screen, and drops to 10 fps when the cat is still. The window
 repaints only when the frame changes, scaled frames are cached, and hiding the
 cat stops the timer completely. Measured on a 1920×1080 laptop at 125% scaling:
-about **80 MB RAM** and about **2% of one CPU core** while walking.
+about **2% of one CPU core** while walking, 3% while sleeping (the drifting Zzz)
+and under 1% while sitting, with about **120 MB RAM**.
 
 ### Tests
 
@@ -336,7 +380,7 @@ about **80 MB RAM** and about **2% of one CPU core** while walking.
 Actions runs them on Windows and macOS for every push.
 
 These cover the behaviour state machine (including an hour of simulated
-wandering that stays on screen), drag and drop, cursor chasing, sleep and
+wandering that stays on screen), climbing, riding and falling off windows, drag and drop, cursor chasing, sleep and
 feed, every cat's assets, the cat picker, shortcuts, settings validation,
 sound generation, and a headless run of the full app switching through all
 five cats.
@@ -352,9 +396,11 @@ five cats.
   back automatically when a screen is removed.
 - **Starting the app turned the cat off:** that's the on/off switch. Starting
   it while it's running turns it off. Start it once more to turn it back on.
-- **The cat hides behind a full-screen game or video:** that is intended. The
-  cat stays above normal windows and taskbar-level windows, and comes back to
-  the top every few seconds.
+- **The cat vanishes during a full-screen game or video:** that is intended. It
+  comes back when you leave full screen. Switch it off with **More → Hide during
+  full-screen apps**.
+- **The cat never climbs:** check that **Wander around** and **Climb windows by
+  itself** are on, and that a window is open that isn't maximised.
 - **Mac: the cat isn't shown over a full-screen app:** full-screen apps get their
   own Space on macOS; the cat stays on your normal desktop.
 - **Mac: "DesktopCat can't be opened":** see step 3 of the Mac download steps
