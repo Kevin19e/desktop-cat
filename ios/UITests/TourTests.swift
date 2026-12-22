@@ -105,10 +105,13 @@ final class TourTests: XCTestCase {
         shot("13-lock-screen")
         let feed = springboard.buttons["Feed"].firstMatch
         if feed.waitForExistence(timeout: 5) {
-            feed.tap()
             // it eats for 5 seconds, then purrs; a busy virtual iPhone starts late and can miss the first
             let fed = NSPredicate(format: "label IN {'Crunch, crunch', 'Purrrr'}")
-            let ate = springboard.staticTexts.matching(fed).firstMatch.waitForExistence(timeout: 90)
+            var ate = false
+            for _ in 1...3 where !ate {     // seconds after installing, iOS may not know the app's buttons yet
+                feed.tap()
+                ate = springboard.staticTexts.matching(fed).firstMatch.waitForExistence(timeout: 45)
+            }
             shot("14-lock-screen-feed")
             XCTAssert(ate, "the Feed button did nothing")
         } else {
