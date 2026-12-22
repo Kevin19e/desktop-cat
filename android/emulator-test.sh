@@ -44,7 +44,7 @@ check "still there over another app" '[ -n "$(cat_box)" ]'
 
 adb shell input tap $(middle); sleep 1; shot 05-pet
 read -r x y <<< "$(middle)"
-(adb shell input swipe $x $y 500 900 1500; adb shell input swipe 1 1 1 1 1) & sleep 1.2; shot 06-carry; wait; sleep 0.2; shot 07-fall; sleep 3
+adb shell input swipe $x $y 500 900 1500 & sleep 1.2; shot 06-carry; wait; sleep 0.2; shot 07-fall; sleep 3
 W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); H=${W#*x}
 check "fell to the bottom ($(cat_box) of $W)" '[ "$(cat_box | cut -d" " -f4)" -gt $((H * 85 / 100)) ]'
 hold() { read -r x y <<< "$(middle)"; adb shell input swipe $x $y $x $y 900; sleep 0.7; }
