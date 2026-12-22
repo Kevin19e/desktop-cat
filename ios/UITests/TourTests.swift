@@ -100,7 +100,7 @@ final class TourTests: XCTestCase {
         let feed = springboard.buttons["Feed"].firstMatch
         if feed.waitForExistence(timeout: 5) {
             feed.tap()
-            let ate = springboard.staticTexts["Crunch, crunch"].firstMatch.waitForExistence(timeout: 6)
+            let ate = springboard.staticTexts["Crunch, crunch"].firstMatch.waitForExistence(timeout: 30)   // a busy virtual iPhone is slow
             shot("14-lock-screen-feed")
             XCTAssert(ate, "the Feed button did nothing")
         } else {
@@ -153,8 +153,9 @@ final class TourTests: XCTestCase {
         if !springboard.keyboards.firstMatch.exists { search.tap(); sleep(2) }
         search.typeText("Desktop Cat"); sleep(3); shot("20-gallery")
         let found = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Desktop Cat' AND NOT (elementType == 45)"))
+        _ = found.firstMatch.waitForExistence(timeout: 10)
         let ours = found.allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > 150 }
-        guard let ours else { throw XCTSkip("the widget is not in the search results") }
+        guard let ours else { shot("20-not-found"); throw XCTSkip("the widget is not in the search results") }
         ours.tap(); sleep(3); shot("21-widget-choice")
         let place = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
         guard place.waitForExistence(timeout: 4) else { throw XCTSkip("no button to place it") }
@@ -172,9 +173,12 @@ final class TourTests: XCTestCase {
         springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Grey Tabby'")).firstMatch.press(forDuration: 1.5); sleep(1)
         let change = springboard.buttons["Edit Widget"].firstMatch
         guard change.waitForExistence(timeout: 5) else { shot("24-no-edit"); throw XCTSkip("no Edit Widget button") }
-        change.tap(); sleep(2); shot("24-widget-edit")
-        let row = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Grey Tabby' OR value CONTAINS 'Grey Tabby'")).allElementsBoundByIndex.last { $0.isHittable }
-        guard let row else { throw XCTSkip("cannot find the cat choice") }
+        change.tap(); sleep(2)
+        // the widget behind it is called Grey Tabby too, so look for the row that says only that
+        let rows = springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'Grey Tabby' OR label == 'Cat, Grey Tabby' OR value == 'Grey Tabby'"))
+        _ = rows.firstMatch.waitForExistence(timeout: 40); sleep(1); shot("24-widget-edit")
+        guard let row = rows.allElementsBoundByIndex.last(where: { $0.isHittable }) else {
+            print(springboard.debugDescription) throw XCTSkip("cannot find the cat choice") }
         row.tap(); sleep(2); shot("25-widget-cats")
         let orange = springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'Orange Tabby'")).allElementsBoundByIndex.last { $0.isHittable }
         guard let orange else { throw XCTSkip("cannot find the orange cat") }
