@@ -1,6 +1,7 @@
 # Desktop Cat
 
-A small pixel cat that lives on your **Windows or Mac** desktop. It walks and runs along
+A small pixel cat that lives on your **Windows or Mac** desktop, and now also on your
+**[Android phone](#android)**. It walks and runs along
 the taskbar (or above the Dock), sits, looks around, plays with a ball of yarn, naps, follows your
 mouse if you want it to, and purrs when you pet it.
 
@@ -93,6 +94,26 @@ you log in: **System Settings → General → Login Items** → add DesktopCat.
 
 The Mac version is built and tested automatically on GitHub's Mac machines.
 If something looks wrong on your Mac, please open an issue.
+
+### Android
+
+![Desktop Cat on Android](docs/android.png)
+
+The cat walks around on top of your other apps. Needs Android 8 or newer.
+
+1. On your phone, download
+   **[DesktopCat-android.apk](https://github.com/Kevin19e/desktop-cat/releases/download/android-v1.0.0/DesktopCat-android.apk)**
+   and open it.
+2. Android asks if your browser may install apps. Allow it, go back and tap
+   **Install**. Google Play Protect may warn that it does not know the app,
+   because it does not come from the Play Store.
+3. Open Desktop Cat, pick a cat, tap **Turn on** and allow **Display over other
+   apps**.
+
+**Tap** the cat to pet it, **drag** it to carry it, and **hold** it for food, play,
+sleep, the focus timer and to turn it off. In the app you can also give it a name and
+choose whether it walks around or stays where you put it. The Android cat never uses
+the internet.
 
 ---
 
