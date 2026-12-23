@@ -392,10 +392,7 @@ class CatService : Service() {
             why = if (trial) "This is how a break looks." else "That was $time on your phone.",
             hint = if (trial || prefs.breakSeen) "" else "You can change or stop this in the Desktop Cat app.",
         )
-        view.onShown = {
-            hideEffects()
-            hideCat()
-        }
+        view.onShown = ::hideCat
         view.onThud = { if (prefs.sound) sounds.play("hop") }
         view.onPet = { if (prefs.sound) sounds.play("purr") }
         view.onAnswer = { later ->
@@ -503,7 +500,9 @@ class CatService : Service() {
         Choreographer.getInstance().removeFrameCallback(frame)
     }
 
+    /** The cat, and what floats around it. */
     private fun hideCat() {
+        hideEffects()
         if (catShown) windows.removeView(catView)
         catShown = false
     }
@@ -514,7 +513,6 @@ class CatService : Service() {
         lastTick = now
         nap?.let { return tickNap(it, dt) }
         if (hidden) {                                // e.g. a film in landscape; turning back wakes us
-            hideEffects()
             hideCat()
             return
         }

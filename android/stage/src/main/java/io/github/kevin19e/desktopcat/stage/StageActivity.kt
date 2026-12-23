@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
@@ -65,6 +66,10 @@ class StageActivity : Activity() {
     private fun stop() {
         player?.release()
         player = null
+        closeCamera()
+    }
+
+    private fun closeCamera() {
         camera?.close()
         camera = null
     }
@@ -115,9 +120,18 @@ class StageActivity : Activity() {
     }
 
     private fun light(on: Boolean) {
+        closeCamera()                                      // it would keep the light for itself
         val cameras = getSystemService(CameraManager::class.java)
         val camera = cameras.cameraIdList.firstOrNull { cameras.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
-        if (camera == null) Log.i("Stage", "This phone has no flashlight") else cameras.setTorchMode(camera, on)
+        if (camera == null) {
+            Log.i("Stage", "This phone has no flashlight")
+            return
+        }
+        try {
+            cameras.setTorchMode(camera, on)
+        } catch (e: CameraAccessException) {
+            Log.i("Stage", "The light can't be used now: ${e.message}")
+        }
     }
 
     override fun onDestroy() {

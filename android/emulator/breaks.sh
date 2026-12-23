@@ -96,7 +96,19 @@ adb emu gsm cancel 5551234 > /dev/null; sleep 1
 
 # ------------------------------------------- a tiny cat, huge letters: still readable
 save "breakEvery=1 scale=0.5 skin=fluffy"; turn_on; scroll; sleep 1; shot 13-small
+before=$(frames | wc -l); tell off; sleep 1; after=$(frames | wc -l)
+check "turned off while it talks, its words go, too ($before windows, then $after)" '[ $before = 2 ] && [ $after = 0 ]'
 adb shell settings put system font_scale 2.0; sleep 2; save "breakEvery=0 breaksToday=0"; turn_on
 show 1; shot 14-huge-letters; adb shell settings put system user_rotation 1; sleep 2.5; shot 14-huge-letters-sideways
 adb shell settings put system user_rotation 0; adb shell settings put system font_scale 1.0
-finish 70
+
+# ------------------------------- a small old phone: the cats, the card and its buttons
+adb shell am force-stop $PKG; adb shell wm size 720x1280; adb shell wm density 320; sleep 3; W=720; H=1280
+adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 2; shot 15-small-phone-app
+save "breaksToday=4"; turn_on; show 5; shot 15-small-phone
+adb shell settings put system user_rotation 1; sleep 2.5; shot 15-small-phone-sideways
+adb shell settings put system user_rotation 0; sleep 2.5; wait_for "Break is over" 15
+show 5; answer $((W / 2 + W * 24 / 100))
+check "on a small phone the buttons work, too" 'said | grep -q "Break: not now"'
+adb shell wm size reset; adb shell wm density reset
+finish 80
