@@ -141,7 +141,7 @@ class Nap(private val count: Int) {
     private var hurry = false
 
     val leaving get() = !wokeAt.isNaN()
-    val gone get() = leaving && waking >= HOME + 0.1
+    val gone get() = leaving && waking >= HOME + 0.05
 
     /** Everybody lies down: a few pictures per second are enough. */
     val still get() = !leaving && time > landing(count - 1) + 0.6

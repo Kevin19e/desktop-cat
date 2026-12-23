@@ -391,15 +391,33 @@ class CatBrainTest {
         for (more in listOf(true, false)) {                // it only promises a friend when one will come
             brain.effects.clear()
             brain.backFromBreak(rested = true, more = more, asleep = false)
+            assertEquals("jump" to 3, brain.anim.sheet to brain.anim.index)      // it lands like the big cat did
+            brain.run(0.4)
             assertEquals(State.HAPPY, brain.state)
             assertEquals(more, "friend" in brain.effects.first { it.startsWith(SAY) })
         }
         brain.effects.clear()
         brain.backFromBreak(rested = false, more = true, asleep = false)
+        brain.run(0.4)
         assertEquals(State.SIT, brain.state)
         assertTrue(brain.effects.isEmpty())
         brain.backFromBreak(rested = false, more = true, asleep = true)
+        brain.run(0.4)
         assertTrue(brain.toldToSleep)
+    }
+
+    @Test fun itIsHappyAfterABreakAlsoWhenThePhoneWasTurned() {
+        val brain = cat()
+        brain.run(1.0)
+        brain.crouch()
+        assertEquals("jump" to 0, brain.anim.sheet to brain.anim.index)
+        brain.backFromBreak(rested = true, more = true, asleep = false)
+        val deeper = phone.copy(floor = phone.floor + 300)                       // now there is more room below it
+        brain.run(0.2, deeper)
+        assertEquals(State.FALL, brain.state)
+        brain.run(2.0, deeper)
+        assertEquals(State.HAPPY, brain.state)
+        assertTrue(brain.effects.any { it.startsWith(SAY) })
     }
 
     @Test fun personalitiesOnlyUseKnownBehaviours() {

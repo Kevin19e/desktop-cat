@@ -109,6 +109,7 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
     private var huntPhase = 0
     private var charging = false
     private var tossed = false
+    private var afterLand: (() -> Unit)? = null
     private var world: World? = null
 
     init { enter(State.IDLE, "idle", 3.0) }
@@ -137,6 +138,7 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
         light = null
         charging = false
         tossed = false
+        if (next != State.FALL && next != State.LAND) afterLand = null
         if (animation != null) anim.play(animation)
     }
 
@@ -365,18 +367,30 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
         if (state in setOf(State.IDLE, State.SIT, State.LOOK, State.WALK, State.RUN, State.LAND)) enter(State.LOOK, "stretch")
     }
 
-    /** It is small again. [rested]: you took the whole break. [more]: next time another cat comes, too. [asleep]: it was told to sleep. */
+    /** Ready to grow. The big cat starts in this pose, so nobody sees them change places. */
+    fun crouch() {
+        enter(State.SIT, null)
+        anim.show("jump", 0)
+    }
+
+    /**
+     * It is small again, and it lands just like the big one did.
+     * [rested]: you took the whole break. [more]: next time another cat comes, too. [asleep]: it was told to sleep.
+     */
     fun backFromBreak(rested: Boolean, more: Boolean, asleep: Boolean) {
         showBowl = false
         afterWake = null
-        if (rested) {
-            enter(State.HAPPY, "happy", 4.0)
-            effects += "heart"
-            effects += SAY + if (more) "Good break! Next time I bring a friend" else "Good break!"
-            sounds += "purr"
-        } else {
-            enter(State.SIT, "sit", between(5.0, 9.0))
-            if (asleep) goToSleep(FOREVER)
+        land()
+        afterLand = {
+            if (rested) {
+                enter(State.HAPPY, "happy", 4.0)
+                effects += "heart"
+                effects += SAY + if (more) "Good break! Next time I bring a friend" else "Good break!"
+                sounds += "purr"
+            } else {
+                enter(State.SIT, "sit", between(5.0, 9.0))
+                if (asleep) goToSleep(FOREVER)
+            }
         }
     }
 
@@ -434,7 +448,8 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
             fall()                                          // the floor moved, e.g. the phone was turned
         }
         when (state) {
-            State.IDLE, State.SIT, State.LAND -> if (timer >= duration) next(w)
+            State.IDLE, State.SIT -> if (timer >= duration) next(w)
+            State.LAND -> if (timer >= duration) afterLand?.invoke() ?: next(w)
             State.LOOK -> if (anim.finished) next(w)
             State.WALK, State.RUN -> tickWalk(dt, w)
             State.SLEEP -> {

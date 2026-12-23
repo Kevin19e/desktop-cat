@@ -409,6 +409,8 @@ class CatService : Service() {
         napTrial = trial
         napRested = false
         napAsleep = brain.toldToSleep
+        brain.crouch()
+        if (catShown) draw()
         napEnds = SystemClock.elapsedRealtime() + 1000L * (if (trial) TRIAL_SECONDS else prefs.breakSeconds)
         arrange(view)
         windows.addView(
@@ -469,7 +471,7 @@ class CatService : Service() {
         if (napRested) befriend("break", brain.state)
         Log.i(TAG, "Break is over, rested $napRested")
         resume()                                     // the small cat comes first, then the big one goes
-        handler.postDelayed({ windows.removeView(view) }, 80)
+        handler.postDelayed({ windows.removeView(view) }, 150)
     }
 
     // ----------------------------------------------------------------- the phone
@@ -632,6 +634,8 @@ class CatService : Service() {
             fitInsetsTypes = 0
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
+        // The window gets its new place together with its new picture. Otherwise the cat twitches when it lies down.
+        if (Build.VERSION.SDK_INT >= 34) setCanPlayMoveAnimation(false)
     }
 
     // --------------------------------------------------------------------- touch

@@ -141,7 +141,7 @@ class EffectsView(context: Context, private val heart: Bitmap, private val spark
 
     fun spawn(kind: String, x: Float, y: Float, facing: Int) {
         if (items.size >= 20) return
-        items += when (kind) {
+        val new = when (kind) {
             "heart" -> Particle(kind, x + spread(14f), y, spread(6f), -32 * unit, 1.6f)
             "sparkle" -> Particle(kind, x + spread(24f), y + spread(10f), 0f, -12 * unit, 1.1f)
             "zzz" -> Particle("z", x, y, facing * 9 * unit, -16 * unit, 2.6f)
@@ -155,6 +155,7 @@ class EffectsView(context: Context, private val heart: Bitmap, private val spark
                 Particle(kind, x, y - 6 * unit, 0f, -12 * unit, 1.4f)          // "?" and "!"
             }
         }
+        if (kind.startsWith(SAY)) items += new else items.add(0, new)          // hearts must not cover what it says
     }
 
     private fun spread(by: Float) = (Random.nextFloat() * 2 - 1) * by * unit
