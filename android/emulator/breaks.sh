@@ -8,10 +8,16 @@ covers() { [ "$(window_box "Cat break")" = "0 0 $1 $2 " ]; }
 gone() { [ -z "$(window_box "Cat break")" ]; }
 show() { step; tell show-break; wait_for "Break: $1 cats" 5; sleep 3.5; }           # until everybody sleeps
 answer() { adb shell "for y in $(seq $((H * 28 / 100)) 90 $((H * 56 / 100)) | tr '\n' ' '); do input tap $1 \$y; done"; }
+call() { adb emu gsm call 5551234 > /dev/null; }
+hang_up() { adb emu gsm cancel 5551234 > /dev/null; sleep 1; }
+ring_volume() { adb shell "cmd media_session volume --stream 2 --set $1; media volume --stream 2 --set $1" > /dev/null 2>&1; sleep 1; }
+ringer() { adb shell dumpsys audio | tr -d '\r' | grep -m1 -oE "mode \(external\) = [A-Z]+" | grep -oE "[A-Z]+$"; }
+ringtone() { adb shell settings get system ringtone | grep -q "://"; }          # a new phone looks for it first
 
 # ------------------------------------------------------------- "Show me" in the app
 adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 2
 tap_text "Orange Tabby"; sleep 1
+for n in 1 2 3 4 5 6; do ringtone && break; sleep 5; done; ringtone || echo "      (this phone has no ringtone)"
 step; tap_text "Show me"; sleep 1.5
 check "nothing to show while the cat is off" '! said | grep -q "Break:"'
 tap_text "Turn on"; sleep 4; shot 01-app
@@ -56,9 +62,13 @@ filmed
 show 2; shot 08-two-cats; stage alarm
 check "two cats, and an alarm ends it at once" 'wait_for "Break is over" 4'
 sleep 0.5; shot 08-alarm; stage quiet
-show 2; adb emu gsm call 5551234 > /dev/null
+show 2; call
 check "a call ends it at once" 'wait_for "Break is over" 6'
-sleep 1; shot 09-call; adb emu gsm cancel 5551234 > /dev/null; sleep 1
+sleep 1; shot 09-call; hang_up
+ring_volume 0; begin=$SECONDS; show 2; call; sleep 2; shot 09-silent-call     # it only vibrates, as in most pockets
+[ $SDK -lt 31 ] || adb shell input keyevent KEYCODE_CALL           # newer phones say nothing before you answer
+check "on silent, too, at the latest when you answer ($(ringer))" 'wait_for "Break is over" 4 && [ $((SECONDS - begin)) -lt 14 ]'
+sleep 1; shot 09-silent-call-after; hang_up; ring_volume 5
 step; tell show-break; sleep 4; tell off; sleep 1.5
 check "turning the cat off ends it" 'gone && [ -z "$(cat_box)" ]'
 stage quiet; save "wander=true"; turn_on
@@ -90,9 +100,9 @@ if wait_for "The camera is open" 6; then
 else
   echo "skip  a photo: $(said | grep -oE "no camera|error.*")"
 fi
-save "breakEvery=1"; turn_on; step; adb emu gsm call 5551234 > /dev/null; sleep 3; scroll
+save "breakEvery=1"; turn_on; step; call; sleep 3; scroll
 check "it waits while the phone rings" 'wait_for "Break: later" 3'
-adb emu gsm cancel 5551234 > /dev/null; sleep 1
+hang_up
 
 # ------------------------------------------- a tiny cat, huge letters: still readable
 save "breakEvery=1 scale=0.5 skin=fluffy"; turn_on; scroll; sleep 1; shot 13-small

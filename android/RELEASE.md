@@ -7,7 +7,8 @@
   or "Not now". You choose when it comes (after 20, 30, 45 or 60 minutes, or never) and how long it sleeps.
 - **Every break you finish brings one more cat next time**, up to five in a pile.
 - Only tapping and scrolling counts, so it does not come in the middle of a film. It waits while you are on a call
-  or take a photo, and a call or an alarm sends it away at once.
+  or take a photo, and a call or an alarm sends it away at once. On silent, a call is shown above the cats, and
+  they go when you answer.
 - **It notices your phone:** it dances to music, eats while the phone charges, gets sleepy when the battery is low,
   chases the light of the flashlight and gets dizzy when you shake the phone. You can switch this off.
 - Two sleeping cats had a white spot on their back. It is gone.

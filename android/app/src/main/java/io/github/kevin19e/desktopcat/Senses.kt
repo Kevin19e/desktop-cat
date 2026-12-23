@@ -15,8 +15,10 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
+import android.telephony.TelephonyManager
 
 /**
  * What the cat notices about the phone. None of it needs a permission: Android tells every app that something
@@ -28,6 +30,7 @@ class Senses(private val context: Context, private val handler: Handler, private
     private val audio = context.getSystemService(AudioManager::class.java)
     private val cameras: CameraManager? = context.getSystemService(CameraManager::class.java)
     private val sensors: SensorManager? = context.getSystemService(SensorManager::class.java)
+    private val phone: TelephonyManager? = context.getSystemService(TelephonyManager::class.java)
     private val seen = HashSet<String>()                   // cameras that work
     private val inUse = HashSet<String>()                  // ... and that some app uses now
     private val lights = HashMap<String, Boolean>()
@@ -40,7 +43,16 @@ class Senses(private val context: Context, private val handler: Handler, private
 
     /** A call or an alarm: whatever is on top of the screen has to go at once. */
     val calling: Boolean
-        get() = audio.mode != AudioManager.MODE_NORMAL || audio.activePlaybackConfigurations.any { it.audioAttributes.usage in URGENT }
+        get() = audio.mode != AudioManager.MODE_NORMAL || ringsSilently() ||
+            audio.activePlaybackConfigurations.any { it.audioAttributes.usage in URGENT }
+
+    /**
+     * A silent phone plays nothing when somebody calls. Newer versions of Android want a permission for this
+     * question; there the cat goes when the call is answered, and until then the call is shown above it.
+     */
+    @Suppress("DEPRECATION")
+    private fun ringsSilently() =
+        Build.VERSION.SDK_INT < 31 && phone != null && phone.callState != TelephonyManager.CALL_STATE_IDLE
 
     /** Not the moment for a break, also because of a photo or because the phone shows the way in a car. */
     val busy: Boolean
