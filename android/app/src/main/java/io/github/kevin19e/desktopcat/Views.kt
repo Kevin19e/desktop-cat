@@ -129,8 +129,6 @@ class EffectsView(context: Context, private val heart: Bitmap, private val spark
     var bowlAt: Pair<Float, Float>? = null
     var lightAt: Pair<Float, Float>? = null
     var starsAt: Pair<Float, Float>? = null
-    /** From where to where this view is on the screen: a speech bubble must be readable. */
-    var visible = 0f to 0f
 
     val active get() = items.isNotEmpty() || bowlAt != null || lightAt != null || starsAt != null
 
@@ -231,14 +229,14 @@ class EffectsView(context: Context, private val heart: Bitmap, private val spark
         canvas.drawPath(path, brush)
     }
 
+    /** What the cat says. It always fits into this view, also when the cat sits at the edge of the screen. */
     private fun bubble(canvas: Canvas, words: String, x: Float, y: Float, alpha: Int) {
         val dp = resources.displayMetrics.density
         text.style = Paint.Style.FILL
         text.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
-        val room = min(width.toFloat(), visible.second - visible.first) - 36 * dp
-        text.textSize *= min(1f, room / text.measureText(words))
+        text.textSize *= min(1f, (width - 36 * dp) / text.measureText(words))
         val half = text.measureText(words) / 2 + 12 * dp
-        val middle = x.coerceIn(visible.first + half + 6 * dp, max(visible.first + half + 6 * dp, visible.second - half - 6 * dp))
+        val middle = x.coerceIn(half + 6 * dp, max(half + 6 * dp, width - half - 6 * dp))
         brush.style = Paint.Style.FILL
         brush.color = Color.rgb(42, 37, 64)
         brush.alpha = alpha

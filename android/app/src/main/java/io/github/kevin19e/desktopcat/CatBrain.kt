@@ -365,14 +365,14 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
         if (state in setOf(State.IDLE, State.SIT, State.LOOK, State.WALK, State.RUN, State.LAND)) enter(State.LOOK, "stretch")
     }
 
-    /** It is small again. [rested]: you took the whole break. [asleep]: it was told to sleep before. */
-    fun backFromBreak(rested: Boolean, asleep: Boolean) {
+    /** It is small again. [rested]: you took the whole break. [more]: next time another cat comes, too. [asleep]: it was told to sleep. */
+    fun backFromBreak(rested: Boolean, more: Boolean, asleep: Boolean) {
         showBowl = false
         afterWake = null
         if (rested) {
             enter(State.HAPPY, "happy", 4.0)
             effects += "heart"
-            effects += SAY + "Good break!"
+            effects += SAY + if (more) "Good break! Next time I bring a friend" else "Good break!"
             sounds += "purr"
         } else {
             enter(State.SIT, "sit", between(5.0, 9.0))

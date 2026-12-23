@@ -154,6 +154,16 @@ class NapTest {
         }
     }
 
+    @Test fun itSnoresWithClosedEyes() {
+        for (count in 1..MOST_CATS) {
+            val nap = nap(count)
+            while (!nap.asleep) nap.update(1 / 60.0)
+            for (cat in 0 until count) assertTrue(nap.pose(cat)!!.index > 0)
+            nap.leave(hurry = false)
+            assertFalse(nap.asleep)
+        }
+    }
+
     @Test fun notNowIsQuick() {
         val nap = nap(5)
         nap.play(1.6)                                      // the last friends are not even here yet

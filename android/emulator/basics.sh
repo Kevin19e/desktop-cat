@@ -24,17 +24,16 @@ adb shell input keyevent KEYCODE_HOME; sleep 4; shot 04-over-launcher
 echo "windows:"; frames
 check "still there over another app" '[ -n "$(cat_box)" ]'
 
-adb shell input tap $(middle); sleep 1; shot 05-pet
+adb shell input tap $(sitting); sleep 1; shot 05-pet
 read -r x y <<< "$(middle)"
 adb shell input swipe $x $y 500 900 1500 & sleep 1.2; shot 06-carry; wait; sleep 0.2; shot 07-fall; sleep 3
 W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); H=${W#*x}
 for n in 1 2 3 4 5; do box=$(cat_box); b=${box##* }; [ "${b:-0}" -gt $((H * 85 / 100)) ] && break; sleep 1; done
 check "fell to the bottom ($box of $W)" '[ "${b:-0}" -gt $((H * 85 / 100)) ]'
-hold() {   # wait until it sits still; if it ran away all the same, try again
+hold() {   # if it ran away all the same, try again
   local n a
-  for n in 1 2 3 4 5 6; do
-    a=$(middle); sleep 0.4; [ "$a" = "$(middle)" ] || { sleep 1; continue; }
-    read -r x y <<< "$a"; adb shell input swipe $x $y $x $y 900; sleep 0.7
+  for n in 1 2 3; do
+    a=$(sitting); adb shell input swipe $a $a 900; sleep 0.7
     [ -n "$(window_box "Cat menu")" ] && return
     adb shell input keyevent KEYCODE_HOME; sleep 2
   done

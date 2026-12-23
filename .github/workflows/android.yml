@@ -2,11 +2,12 @@ name: Android
 
 # Builds the Android app, runs its unit tests, and tries it on virtual phones.
 # A tag like android-v1.0.0 does the same with the signed release version, and then prepares
-# a draft release with DesktopCat-android.apk.
+# a draft release with DesktopCat-android.apk. A tag like android-test-1.1.0 stops before that:
+# it only gives a signed test version, which can be installed over the published app.
 on:
   push:
     branches: [main, android, ios]
-    tags: ["android-v*"]
+    tags: ["android-v*", "android-test-*"]
     paths: ["android/**", "assets/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
@@ -36,7 +37,7 @@ jobs:
         run: cp android/app/build/outputs/apk/debug/app-debug.apk DesktopCat-android-test.apk
 
       - name: Signed release version
-        if: startsWith(github.ref, 'refs/tags/android-v')
+        if: startsWith(github.ref, 'refs/tags/')
         working-directory: android
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE }}
@@ -67,6 +68,8 @@ jobs:
       matrix:
         api: [29, 30, 34, 36]        # Android 10, 11, 14 and 16
         test: [basics, breaks, reactions]
+        include:
+          - { api: 36, test: films } # to look at
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

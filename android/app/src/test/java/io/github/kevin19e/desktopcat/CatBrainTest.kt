@@ -388,11 +388,17 @@ class CatBrainTest {
         assertTrue(brain.effects.any { it.startsWith(SAY) })
         assertEquals("wake", brain.anim.sheet)
         brain.run(5.0)
-        brain.backFromBreak(rested = true, asleep = false)
-        assertEquals(State.HAPPY, brain.state)
-        brain.backFromBreak(rested = false, asleep = false)
+        for (more in listOf(true, false)) {                // it only promises a friend when one will come
+            brain.effects.clear()
+            brain.backFromBreak(rested = true, more = more, asleep = false)
+            assertEquals(State.HAPPY, brain.state)
+            assertEquals(more, "friend" in brain.effects.first { it.startsWith(SAY) })
+        }
+        brain.effects.clear()
+        brain.backFromBreak(rested = false, more = true, asleep = false)
         assertEquals(State.SIT, brain.state)
-        brain.backFromBreak(rested = false, asleep = true)
+        assertTrue(brain.effects.isEmpty())
+        brain.backFromBreak(rested = false, more = true, asleep = true)
         assertTrue(brain.toldToSleep)
     }
 

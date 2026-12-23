@@ -114,7 +114,7 @@ class NapView(context: Context, cat: Sprites, private val count: Int, private va
         setPadding(dp(10), 0, dp(10), 0)
         background = GradientDrawable().apply {
             cornerRadius = dp(24).toFloat()
-            setColor(Color.argb(90, 20, 15, 18))
+            setColor(Color.argb(200, 40, 33, 37))
             setStroke((1.5f * density).roundToInt(), Color.WHITE)
         }
         setOnClickListener { answer(later) }
@@ -177,7 +177,7 @@ class NapView(context: Context, cat: Sprites, private val count: Int, private va
         if (clock.text.toString() != time) clock.text = time
         panel.alpha = nap.words.toFloat()
         snore += seconds
-        if (nap.still && snore > 1.3) {
+        if (nap.asleep && snore > 1.3) {
             snore = 0.0
             for (bed in nap.beds.filter { it.y == nap.beds.last().y }) {
                 effects.spawn("zzz", (bed.x + bed.facing * 34 * bed.unit).toFloat(), (bed.y - 60 * bed.unit).toFloat(), bed.facing)

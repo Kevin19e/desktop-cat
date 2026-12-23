@@ -55,7 +55,9 @@ class Sprites(assets: AssetManager, skin: String, only: Set<String>? = null) {
     fun box(sheet: String, index: Int): RectF = boxes.getValue(sheet)[index]
 
     /** The space all frames of an animation need together, so the window rarely changes size. */
-    fun space(sheet: String): RectF = RectF().apply { boxes.getValue(sheet).forEach(::union) }
+    fun space(sheet: String) = RectF().apply {
+        for (other in if (sheet in CALM) CALM else setOf(sheet)) boxes.getValue(other).forEach(::union)
+    }
 
     /** Offset of a full frame image's corner from the feet. */
     val originX = -width / 2
@@ -82,5 +84,10 @@ class Sprites(assets: AssetManager, skin: String, only: Set<String>? = null) {
             (left - w / 2f) * size, (top - ground) * size,
             (right - w / 2f) * size, (bottom - ground) * size,
         )
+    }
+
+    private companion object {
+        /** Poses that follow each other all the time. A window that changes its size makes the cat twitch. */
+        val CALM = setOf("idle", "sit", "look_around", "happy")
     }
 }

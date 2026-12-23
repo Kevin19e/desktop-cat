@@ -388,7 +388,7 @@ class CatService : Service() {
         val time = if (minutes == 1) "1 minute" else "$minutes minutes"
         val view = NapView(
             ui, sprites, count, EffectsView(ui, props[0], props[1], props[2]),
-            why = if (trial) "This is how a break looks." else "You have been on your phone for $time.",
+            why = if (trial) "This is how a break looks." else "That was $time on your phone.",
             hint = if (trial || prefs.breakSeen) "" else "You can change or stop this in the Desktop Cat app.",
         )
         view.onShown = {
@@ -461,21 +461,14 @@ class CatService : Service() {
 
     private fun finishNap(view: NapView) {
         nap = null
-        if (napTrial) {
-            brain.backFromBreak(rested = false, asleep = napAsleep)
-        } else {
-            prefs.breakSeen = true
-            brain.backFromBreak(napRested, napAsleep)
-        }
+        val today = LocalDate.now().toString()
+        if (!napTrial) prefs.breakSeen = true
         if (napRested) {
             clock.restart()
-            val today = LocalDate.now().toString()
             prefs.finishedBreak(today)
-            befriend("break", brain.state)
-            if (prefs.breaksOn(today) < MOST_CATS) {
-                Toast.makeText(this, "Good break! Next time another cat joins.", Toast.LENGTH_LONG).show()
-            }
         }
+        brain.backFromBreak(napRested, more = prefs.breaksOn(today) < MOST_CATS, asleep = napAsleep)
+        if (napRested) befriend("break", brain.state)
         Log.i(TAG, "Break is over, rested $napRested")
         resume()                                     // the small cat comes first, then the big one goes
         handler.postDelayed({ windows.removeView(view) }, 80)
@@ -545,10 +538,11 @@ class CatService : Service() {
         val flip = brain.facing < 0
         // The window hugs the space this animation needs: whatever it covers cannot be tapped.
         val space = sprites.space(sheet)
-        if (brain.state == State.DANCE) {            // the same for every beat
-            space.union(sprites.space("happy"))
-            space.union(sprites.space("follow"))
-            space.union(sprites.space("jump"))
+        if (brain.state == State.DANCE) {            // the same for every beat, also when it turns around
+            for (step in listOf("happy", "follow", "jump")) space.union(sprites.space(step))
+            val half = max(-space.left, space.right)
+            space.left = -half
+            space.right = half
         }
         if (brain.state == State.DANCE || brain.tilt != 0.0) space.inset(-18f, 0f)
         if (brain.state == State.DANCE) space.top -= 18f
@@ -590,9 +584,10 @@ class CatService : Service() {
             hideEffects()
             return
         }
-        val width = max(300 * u, 280 * resources.displayMetrics.density).roundToInt()       // room for a sentence
-        val height = (210 * u).roundToInt()
-        val x = (brain.x - width / 2).roundToInt()
+        val density = resources.displayMetrics.density
+        val width = min(world.right, max(300.0 * u, 330.0 * density)).roundToInt()          // room for a sentence
+        val height = (160 * u + 60 * density).roundToInt()
+        val x = (brain.x - width / 2).coerceIn(0.0, max(0.0, world.right - width)).roundToInt()
         val y = (brain.y - height + 6 * u).roundToInt()
         if (effectsShown) effects.shift((x - effectParams.x).toFloat(), (y - effectParams.y).toFloat())
         val feetX = (brain.x - x).toFloat()
@@ -608,7 +603,6 @@ class CatService : Service() {
         effects.bowlAt = if (brain.showBowl) feetX + side * 78 * u to feetY else null
         effects.lightAt = brain.light?.let { (it - x).toFloat() to feetY - 12 * u }
         effects.starsAt = if (dizzy) feetX + side * 14 * u to ears + 2 * u else null
-        effects.visible = -x.toFloat() to (world.right - x).toFloat()
         effects.update(dt)
         effectParams.x = x
         effectParams.y = y

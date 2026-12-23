@@ -20,6 +20,11 @@ frames() { adb shell dumpsys window windows | tr -d '\r' | awk '/Window #/ {mine
   | awk '{print ($3-$1)*($4-$2), $0}' | sort -n | cut -d' ' -f2-; }
 cat_box() { frames | head -1; }
 middle() { cat_box | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'; }
+sitting() {   # the same, as soon as it sits still
+  local n a
+  for n in 1 2 3 4 5 6 7 8; do a=$(middle); sleep 0.4; [ "$a" = "$(middle)" ] && break; sleep 0.8; done
+  echo $a
+}
 # the hold-menu ("Cat menu") and the break ("Cat break") have a title of their own
 window_box() { adb shell dumpsys window windows | tr -d '\r' | awk -v title="$1" '/Window #/ {mine = index($0, title)} mine && /(^| )(mF|f)rame=/ {print}' \
   | grep -oE '(^| )(mF|f)rame=\[[-0-9]+,[-0-9]+\]\[[-0-9]+,[-0-9]+\]' | head -1 | grep -oE '[-0-9]+' | tr '\n' ' '; }
@@ -50,7 +55,8 @@ save() {   # "name=5 other=false ...": changes the saved settings, so the app is
   for pair in $1; do
     case ${pair#*=} in
       true|false) pair="<boolean name=\"${pair%%=*}\" value=\"${pair#*=}\" />" ;;
-      *[!0-9]*) pair="<string name=\"${pair%%=*}\">${pair#*=}</string>" ;;
+      *[!0-9.]*) pair="<string name=\"${pair%%=*}\">${pair#*=}</string>" ;;
+      *.*) pair="<float name=\"${pair%%=*}\" value=\"${pair#*=}\" />" ;;
       *) pair="<int name=\"${pair%%=*}\" value=\"${pair#*=}\" />" ;;
     esac
     printf '%s\n' "$pair"

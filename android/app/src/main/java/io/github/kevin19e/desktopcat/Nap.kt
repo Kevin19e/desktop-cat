@@ -143,8 +143,9 @@ class Nap(private val count: Int) {
     val leaving get() = !wokeAt.isNaN()
     val gone get() = leaving && waking >= HOME + 0.1
 
-    /** Everybody sleeps: a few pictures per second are enough. */
+    /** Everybody lies down: a few pictures per second are enough. */
     val still get() = !leaving && time > landing(count - 1) + 0.6
+    val asleep get() = !leaving && time > landing(count - 1) + EYES_CLOSE
     private val waking get() = time - wokeAt + (if (hurry) LEAVE else 0.0)
 
     /** How dark it is around the cats, and how clear the words are (0 to 1). */
@@ -189,8 +190,8 @@ class Nap(private val count: Int) {
     /** Lands with a thud, lies down, closes its eyes. */
     private fun settle(bed: Pose, t: Double, cat: Int): Pose {
         if (t < 0.26) return bed.copy(sheet = "jump", index = 3, squash = 1 - 0.14 * sin(t / 0.26 * PI))
-        if (t < 1.4) return bed.copy(sheet = "sleep", index = 0)
-        val breath = (t - 1.4 + cat * 1.7) % 4.2
+        if (t < EYES_CLOSE) return bed.copy(sheet = "sleep", index = 0)
+        val breath = (t - EYES_CLOSE + cat * 1.7) % 4.2
         return bed.copy(sheet = "sleep", index = if (breath < 1) 1 else if (breath in 2.0..3.2) 3 else 2)
     }
 
@@ -237,6 +238,7 @@ class Nap(private val count: Int) {
         const val JUMP = 0.22                  // it crouches first
         const val LANDING = 0.92
         const val DROP = 0.4
+        const val EYES_CLOSE = 1.4             // after landing
         const val LEAVE = 1.9                  // after waking up and stretching
         const val HOME = 2.75
     }

@@ -35,7 +35,7 @@ show 1; adb shell input keyevent KEYCODE_BACK
 check "going back ends it" 'wait_for "Break: not now" 2 && wait_for "Break is over" 3'
 
 # --------------------------------------------- a real one, after a minute of scrolling
-save "breakEvery=1 breakSeconds=12"; turn_on
+save "breakEvery=1 breakSeconds=12 wander=false"; turn_on         # it stays at the edge: what it says must fit there, too
 step; begin=$SECONDS; filming=
 scroll; sleep 1; shot 05-warning
 until said | grep -q "Break: "; do
@@ -61,7 +61,7 @@ check "a call ends it at once" 'wait_for "Break is over" 6'
 sleep 1; shot 09-call; adb emu gsm cancel 5551234 > /dev/null; sleep 1
 step; tell show-break; sleep 4; tell off; sleep 1.5
 check "turning the cat off ends it" 'gone && [ -z "$(cat_box)" ]'
-stage quiet; turn_on
+stage quiet; save "wander=true"; turn_on
 
 # --------------------------------------------------------- the phone turns and sleeps
 adb shell settings put system accelerometer_rotation 0
@@ -82,4 +82,7 @@ film family 24; show 5; sleep 1.5; shot 12-five-cats
 check "after four breaks five cats come" 'said | grep -q "Break: 5 cats"'
 check "they go by themselves" 'wait_for "Break is over" 16'
 filmed
+
+# what the smallest cat says must be readable, too
+save "breakEvery=1 scale=0.5 skin=fluffy wander=false"; turn_on; scroll; sleep 1; shot 13-small
 finish 60

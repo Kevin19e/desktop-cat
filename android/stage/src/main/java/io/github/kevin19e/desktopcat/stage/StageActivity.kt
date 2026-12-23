@@ -11,9 +11,11 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.View
+import android.view.WindowInsetsController
 import android.widget.ScrollView
 import kotlin.math.PI
 import kotlin.math.sin
@@ -32,6 +34,10 @@ class StageActivity : Activity() {
             isVerticalScrollBarEnabled = false
             addView(Feed(context))
         })
+        if (Build.VERSION.SDK_INT >= 30) {                 // dark icons on the light page
+            val bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(bars, bars)
+        }
         act(intent)
     }
 
