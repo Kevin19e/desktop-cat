@@ -151,6 +151,13 @@ SKINS = [
     ("fluffy",  "Fluffy Grey",  "sheets/fluffy.png",    FLUFFY_LAYOUT),
 ]
 
+# The smallest "z" lies on the back of these cats, and some of it is left after erasing.  The outline
+# is drawn again from (x0, y0) to (x1, y1), and the fur below it is taken from row ``fur``.
+HEAL = {
+    ("orange", "sleep_3"): (104, 73, 120, 80, 83),
+    ("fluffy", "sleep_3"): (114, 65, 132, 70, 73),
+}
+
 # Props come from the tabby sheet's Extra panel (y0, y1, x0, x1).
 EXTRAS = {
     "emote_alert":    (472, 557, 1240, 1320),
@@ -386,6 +393,20 @@ def build_canvas(cats: dict[str, list[dict]]) -> tuple[int, int, dict]:
 # its sitting height scaled to this many pixels (manifest "size").
 SITTING_HEIGHT = 115
 
+
+def heal(img: Image.Image, x0: int, y0: int, x1: int, y1: int, fur: int) -> None:
+    """Continue the outline of the back across a gap (in place)."""
+    px = img.load()
+    edge = [px[x0 - 1, y0 + i] for i in range(4)]         # soft edge, dark line, dark line, fur
+    for x in range(x0, x1):
+        t = (x - x0 + 1) / (x1 - x0 + 1)
+        top = y0 + round((y1 - y0) * t ** 1.4)            # a round back: flat first, then steeper
+        for y in range(top):
+            px[x, y] = (0, 0, 0, 0)
+        for y in range(top, fur):
+            px[x, y] = edge[y - top] if y - top < 3 else px[x, fur]
+
+
 ORDER = ["idle", "sit", "look_around", "walk", "run", "sleep", "wake",
          "jump", "play", "follow", "happy", "carry"]
 
@@ -407,6 +428,8 @@ def save_frames(skin_dir: Path, cats, w, h, placements, source: str) -> dict:
             py = MARGIN + (fy0 - ceiling) if name == "carry" else (h - MARGIN) - (ground - fy0)
             canvas.paste(img.crop((x0, y0, x1, y1)), (px, py))
             fn = f"{name}_{i}.png"
+            if (skin_dir.name, f"{name}_{i}") in HEAL:
+                heal(canvas, *HEAL[skin_dir.name, f"{name}_{i}"])
             canvas.save(skin_dir / fn, optimize=True)
             files.append(fn)
         manifest["animations"][name] = {"frames": files,
