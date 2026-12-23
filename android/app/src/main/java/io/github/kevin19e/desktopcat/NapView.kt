@@ -162,7 +162,7 @@ class NapView(context: Context, cat: Sprites, private val count: Int, private va
         nap.height = height.toDouble()
         nap.beds = pile(count, left, width.toDouble(), world.floor, room, small.facing)
         val above = nap.beds.minOf { it.y - SLEEPING_HEIGHT * it.unit } - world.top - tall
-        panel.layoutParams = LayoutParams(wide, WRAP_CONTENT, Gravity.TOP or Gravity.LEFT).apply {
+        panel.layoutParams = LayoutParams(wide, panel.measuredHeight, Gravity.TOP or Gravity.LEFT).apply {     // not squeezed
             leftMargin = if (sideways) (width * 0.21 - wide / 2).toInt() else (width - wide) / 2
             topMargin = (world.top + if (sideways) (free - tall) / 2 else (above / 2).coerceIn(dp(12).toDouble(), dp(84).toDouble()))
                 .toInt().coerceAtLeast(0)
