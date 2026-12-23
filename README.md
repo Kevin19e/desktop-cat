@@ -122,6 +122,8 @@ brings one more cat next time, up to five. Only tapping and scrolling counts, so
 not come in the middle of a film, and it waits while you are on a call or take a photo.
 In the app you choose when it comes (or never) and how long it sleeps.
 
+![The break cat: it tells you first, sleeps on your screen, praises you, and brings friends](docs/android-break.png)
+
 **It notices your phone.** It dances to music, eats while the phone charges, gets sleepy
 when the battery is low, chases the light of the flashlight and gets dizzy when you shake
 the phone. It needs no extra permission for this: Android only tells it *that* something
