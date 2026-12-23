@@ -110,7 +110,14 @@ before=$(frames | wc -l); tell off; sleep 1; after=$(frames | wc -l)
 check "turned off while it talks, its words go, too ($before windows, then $after)" '[ $before = 2 ] && [ $after = 0 ]'
 adb shell settings put system font_scale 2.0; sleep 2; save "breakEvery=0 breaksToday=0"; turn_on
 show 1; shot 14-huge-letters; adb shell settings put system user_rotation 1; sleep 2.5; shot 14-huge-letters-sideways
-adb shell settings put system user_rotation 0; adb shell settings put system font_scale 1.0
+adb shell settings put system user_rotation 0; wait_for "Break is over" 20; sleep 1
+a=$(sitting); adb shell input swipe $a $a 900; sleep 1; shot 14-huge-letters-menu
+adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 1
+for n in 1 2 3 4 5 6; do [ -z "$(bounds "20 min")" ] || break; scroll; sleep 1; done
+adb shell input swipe $((W / 2)) $((H * 55 / 100)) $((W / 2)) $((H * 40 / 100)) 700; sleep 1; shot 14-huge-letters-app
+one=$(bounds Off); two=$(bounds "20 min")                          # the first has one line, the second has two
+check "with huge letters all buttons of a row are as tall ($one/ $two)" '[ -n "$one" ] && [ "$(echo $one | cut -d" " -f2,4)" = "$(echo $two | cut -d" " -f2,4)" ]'
+adb shell settings put system font_scale 1.0
 
 # ------------------------------- a small old phone: the cats, the card and its buttons
 adb shell am force-stop $PKG; adb shell wm size 720x1280; adb shell wm density 320; sleep 3; W=720; H=1280

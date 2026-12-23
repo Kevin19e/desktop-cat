@@ -336,6 +336,7 @@ class MainActivity : Activity() {
     /** A row of equal buttons, one for each choice. */
     private fun <T> buttons(views: MutableMap<T, TextView>, choices: List<Pair<String, T>>, choose: (T) -> Unit) =
         LinearLayout(this).apply {
+            isBaselineAligned = false                      // with huge letters, all are as tall as the tallest one
             for ((name, value) in choices) {
                 val button = label(name, 15f).apply {
                     gravity = Gravity.CENTER
@@ -343,7 +344,7 @@ class MainActivity : Activity() {
                     background = rounded(CARD, CARD)
                     setOnClickListener { choose(value) }
                 }
-                addView(button, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+                addView(button, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginEnd = dp(8) })
                 views[value] = button
             }
         }

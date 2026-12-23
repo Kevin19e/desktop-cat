@@ -720,7 +720,7 @@ class CatService : Service() {
         }
         var row = LinearLayout(ui)
         fun nextRow() {
-            row = LinearLayout(ui)
+            row = LinearLayout(ui).apply { isBaselineAligned = false }           // all as tall as the tallest one
             box.addView(row)
         }
         fun button(label: String, action: () -> Unit) = row.addView(
@@ -737,7 +737,7 @@ class CatService : Service() {
                     if (running) resume()
                 }
             },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
         )
         nextRow()
         button("Feed") { feed() }

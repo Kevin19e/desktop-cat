@@ -72,8 +72,9 @@ class NapView(context: Context, cat: Sprites, private val count: Int, private va
             addView(words("then I will move over", 13f, GREY))
         }
         val answers = LinearLayout(context).apply {
-            addView(button("5 more minutes", later = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 3f))
-            addView(button("Not now", later = false), LinearLayout.LayoutParams(0, WRAP_CONTENT, 2f).apply { marginStart = dp(10) })
+            isBaselineAligned = false                      // with huge letters, both are as tall as the taller one
+            addView(button("5 more minutes", later = true), LinearLayout.LayoutParams(0, MATCH_PARENT, 3f))
+            addView(button("Not now", later = false), LinearLayout.LayoutParams(0, MATCH_PARENT, 2f).apply { marginStart = dp(10) })
         }
         panel.orientation = LinearLayout.VERTICAL
         panel.alpha = 0f

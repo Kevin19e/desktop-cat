@@ -6,9 +6,12 @@ shot() { adb exec-out screencap -p > "shots/$1.png"; }
 check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
 # the saved settings; a release version does not allow run-as, but a virtual phone has su
 prefs() { adb shell "run-as $PKG cat shared_prefs/cat.xml 2>/dev/null || su 0 cat /data/data/$PKG/shared_prefs/cat.xml"; }
-tap_text() {   # tap a view by its text
+bounds() {   # "left top right bottom" of a view, found by its text
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  local b; b=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -m1 -E "(text|content-desc)=\"$1\"" | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
+  adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -m1 -E "(text|content-desc)=\"$1\"" | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '
+}
+tap_text() {   # tap a view by its text
+  local b; b=$(bounds "$1")
   [ -n "$b" ] || { echo "no view \"$1\""; return 1; }
   set -- $b; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
