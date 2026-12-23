@@ -1,29 +1,8 @@
 #!/usr/bin/env bash
 # Drives the real app on an emulator and takes screenshots into shots/.
-# usage: emulator-test.sh path/to/app.apk
-set -u
-APK=$1; PKG=io.github.kevin19e.desktopcat; fail=0
-mkdir -p shots
-shot() { adb exec-out screencap -p > "shots/$1.png"; }
-check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
-# the saved settings; a release version does not allow run-as, but a virtual phone has su
-prefs() { adb shell "run-as $PKG cat shared_prefs/cat.xml 2>/dev/null || su 0 cat /data/data/$PKG/shared_prefs/cat.xml"; }
-tap_text() {   # tap a view by its text
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  local b; b=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -m1 -E "(text|content-desc)=\"$1\"" | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
-  [ -n "$b" ] || { echo "no view \"$1\""; return 1; }
-  set -- $b; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
-}
-# frames of our overlay windows: "left top right bottom", the smallest (the cat) first
-frames() { adb shell dumpsys window windows | tr -d '\r' | awk '/Window #/ {mine = /'$PKG'}/ && !/MainActivity/} mine && /(^| )(mF|f)rame=/ {print}' \
-  | grep -oE '(^| )(mF|f)rame=\[[-0-9]+,[-0-9]+\]\[[-0-9]+,[-0-9]+\]' | grep -oE '[-0-9]+' | paste -d' ' - - - - \
-  | awk '{print ($3-$1)*($4-$2), $0}' | sort -n | cut -d' ' -f2-; }
-cat_box() { frames | head -1; }
-# the hold-menu has its own window title; two rows of three buttons
-menu_box() { adb shell dumpsys window windows | tr -d '\r' | awk '/Window #/ {mine = /Cat menu/} mine && /(^| )(mF|f)rame=/ {print}' \
-  | grep -oE '(^| )(mF|f)rame=\[[-0-9]+,[-0-9]+\]\[[-0-9]+,[-0-9]+\]' | head -1 | grep -oE '[-0-9]+' | tr '\n' ' '; }
-tap_menu() { local m; m=$(menu_box); [ -n "$m" ] || { echo "no menu"; return 1; }; adb shell input tap $(echo $m | awk -v c=$1 -v r=$2 '{print int($1+($3-$1)*(c-0.5)/3), int($2+($4-$2)*(r-0.5)/2)}'); }
-middle() { cat_box | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'; }
+# usage: basics.sh path/to/app.apk
+. "$(dirname "$0")/tools.sh"
+APK=$1
 
 adb install -r "$APK"
 adb shell settings put global window_animation_scale 0
@@ -56,14 +35,14 @@ hold() {   # wait until it sits still; if it ran away all the same, try again
   for n in 1 2 3 4 5 6; do
     a=$(middle); sleep 0.4; [ "$a" = "$(middle)" ] || { sleep 1; continue; }
     read -r x y <<< "$a"; adb shell input swipe $x $y $x $y 900; sleep 0.7
-    [ -n "$(menu_box)" ] && return
+    [ -n "$(window_box "Cat menu")" ] && return
     adb shell input keyevent KEYCODE_HOME; sleep 2
   done
 }
 hold; shot 08-menu
-check "holding opens the menu" '[ -n "$(menu_box)" ]'
+check "holding opens the menu" '[ -n "$(window_box "Cat menu")" ]'
 tap_menu 1 1; sleep 1.5; shot 09-feed
-check "choosing closes the menu" '[ -z "$(menu_box)" ]'
+check "choosing closes the menu" '[ -z "$(window_box "Cat menu")" ]'
 sleep 6; hold; tap_menu 3 1; sleep 5; shot 10-sleep
 check "asleep it lies flat ($(cat_box))" 'cat_box | awk "{exit !((\$3-\$1) > 1.3*(\$4-\$2))}"'
 check "asleep it stays in place" 'a=$(cat_box); sleep 2; [ "$a" = "$(cat_box)" ]'
@@ -81,7 +60,7 @@ adb shell cmd statusbar expand-notifications; sleep 2; shot 10c-focus-timer; adb
 # A tap beside the cat must reach the app below, also while hearts float there.
 adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 1
 read -r x y <<< "$(middle)"; adb shell input swipe $x $y $((${W%x*} * 86 / 100)) $((H / 2)) 700; sleep 3
-adb shell input swipe 300 1500 300 300 200; sleep 2
+for n in 1 2 3; do adb shell input swipe 300 1500 300 300 200; sleep 0.5; done; sleep 2
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
 read -r l t r b <<< "$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -m1 'content-desc="Sounds"' | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')"
 adb shell input tap $(middle); sleep 0.4; echo "switch $l $t $r $b, windows:"; frames; shot 11-tap-beside

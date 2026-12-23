@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "DesktopCat"
-include(":app")
+include(":app", ":stage")          // stage: a pretend app for the tests

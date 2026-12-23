@@ -44,7 +44,7 @@ jobs:
         run: |
           export KEYSTORE="$RUNNER_TEMP/key.p12"
           echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
-          gradle --no-daemon lintVitalRelease assembleRelease
+          gradle --no-daemon :app:lintVitalRelease :app:assembleRelease
           rm "$KEYSTORE"
           signer=$(ls -d "$ANDROID_HOME"/build-tools/3* | tail -1)/apksigner
           "$signer" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
@@ -55,12 +55,18 @@ jobs:
           name: DesktopCat-android-test
           path: DesktopCat-android-test.apk
 
+      - uses: actions/upload-artifact@v4       # a pretend app that plays music, an alarm, ... for the tests
+        with:
+          name: stage
+          path: android/stage/build/outputs/apk/debug/stage-debug.apk
+
   phone:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         api: [29, 30, 34, 36]        # Android 10, 11, 14 and 16
+        test: [basics, breaks, reactions]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -68,6 +74,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: DesktopCat-android-test
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage
 
       - name: Start a virtual phone
         timeout-minutes: 9
@@ -87,13 +96,13 @@ jobs:
           sleep 15
 
       - name: Try the app
-        timeout-minutes: 8
-        run: ./android/emulator-test.sh DesktopCat-android-test.apk
+        timeout-minutes: 10
+        run: ./android/emulator/${{ matrix.test }}.sh DesktopCat-android-test.apk stage-debug.apk
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-${{ matrix.api }}
+          name: screenshots-${{ matrix.api }}-${{ matrix.test }}
           path: |
             shots
             emulator.log

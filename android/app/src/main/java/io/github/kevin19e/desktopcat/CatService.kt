@@ -398,6 +398,7 @@ class CatService : Service() {
         view.onThud = { if (prefs.sound) sounds.play("hop") }
         view.onPet = { if (prefs.sound) sounds.play("purr") }
         view.onAnswer = { later ->
+            Log.i(TAG, "Break: " + if (later) "5 more minutes" else "not now")
             when {
                 trial -> Unit
                 later -> clock.snooze()
@@ -483,7 +484,6 @@ class CatService : Service() {
     // ----------------------------------------------------------------- the phone
     private fun noticed(news: Senses.News) {
         if (!running) return
-        Log.i(TAG, "Noticed: $news")
         val here = nap == null && menu == null && !hidden
         when (news) {
             Senses.News.BATTERY_LOW -> brain.tire(true)
@@ -494,6 +494,7 @@ class CatService : Service() {
             Senses.News.CHARGER -> if (here) brain.charge()
             Senses.News.SHAKEN -> if (here) brain.shake()
         }
+        Log.i(TAG, "Noticed: $news, now ${brain.state}")
     }
 
     // ---------------------------------------------------------------------- loop
