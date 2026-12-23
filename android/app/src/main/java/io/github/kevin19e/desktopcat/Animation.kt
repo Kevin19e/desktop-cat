@@ -22,6 +22,7 @@ val SPECS: Map<String, AnimSpec> = mapOf(
     "run" to even("run", 6, 0.07),
     "sleep" to AnimSpec("sleep", intArrayOf(0, 1, 2, 3, 2), doubleArrayOf(1.4, 1.0, 1.0, 1.2, 1.0), loopFrom = 1),
     "wake" to AnimSpec("wake", intArrayOf(0, 1, 2, 3), doubleArrayOf(0.5, 0.5, 0.9, 0.6), loop = false),
+    "stretch" to AnimSpec("wake", intArrayOf(3, 2, 3), doubleArrayOf(0.35, 1.3, 0.35), loop = false),
     "play" to AnimSpec("play", intArrayOf(0, 1, 2, 3), doubleArrayOf(0.22, 0.22, 0.22, 0.3)),
     "happy" to AnimSpec("happy", intArrayOf(0, 1, 2, 3, 2, 1), doubleArrayOf(0.4, 0.35, 0.35, 0.5, 0.35, 0.35)),
     "carry" to AnimSpec("carry", intArrayOf(0, 1), doubleArrayOf(0.45, 0.45)),

@@ -19,6 +19,23 @@ class Prefs(context: Context) {
     var wander by flag("wander", true)
     var gravity by flag("gravity", true)
     var hideSideways by flag("hideSideways", true)
+    /** The cat reacts to music, the charger, the flashlight, ... */
+    var senses by flag("senses", true)
+
+    /** The break cat: after how many minutes on the phone (0 = never), and how many seconds it sleeps. */
+    var breakEvery: Int
+        get() = store.getInt("breakEvery", 30).coerceAtLeast(0)
+        set(value) = store.edit().putInt("breakEvery", value).apply()
+    var breakSeconds: Int
+        get() = store.getInt("breakSeconds", 300).coerceIn(5, 3600)
+        set(value) = store.edit().putInt("breakSeconds", value).apply()
+    /** Has the break cat explained itself? */
+    var breakSeen by flag("breakSeen", false)
+
+    /** How many breaks you finished on this day. */
+    fun breaksOn(day: String) = if (store.getString("breaksDay", "") == day) store.getInt("breaksToday", 0) else 0
+
+    fun finishedBreak(day: String) = store.edit().putInt("breaksToday", breaksOn(day) + 1).putString("breaksDay", day).apply()
 
     private fun flag(key: String, default: Boolean) = object : kotlin.properties.ReadWriteProperty<Prefs, Boolean> {
         override fun getValue(thisRef: Prefs, property: kotlin.reflect.KProperty<*>) = store.getBoolean(key, default)

@@ -27,6 +27,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 /** Choose a cat, turn it on or off, and a few settings. */
@@ -38,6 +39,10 @@ class MainActivity : Activity() {
     private val names = LinkedHashMap<CatInfo, TextView>()
     private val sizes = LinkedHashMap<Float, TextView>()
     private val modes = LinkedHashMap<Boolean, TextView>()
+    private val breaks = LinkedHashMap<Int, TextView>()
+    private val lengths = LinkedHashMap<Int, TextView>()
+    private lateinit var breaksToday: TextView
+    private lateinit var breakLength: View
     private lateinit var friendship: TextView
     private lateinit var focusTitle: TextView
     private lateinit var focusButtons: View
@@ -72,6 +77,42 @@ class MainActivity : Activity() {
         hint = label("", 14f, MUTED).apply { gravity = Gravity.CENTER }
         page.addView(hint, below(10))
 
+        page.addView(label("Break cat", 16f, bold = true), below(22))
+        page.addView(
+            label("After this long on your phone, your cat grows huge and sleeps on your screen. Time to look up!", 13f, MUTED),
+            below(2),
+        )
+        page.addView(
+            buttons(breaks, listOf("Off" to 0, "20 min" to 20, "30 min" to 30, "45 min" to 45, "60 min" to 60)) {
+                prefs.breakEvery = it
+                changed()
+            },
+            below(8),
+        )
+        breakLength = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("It sleeps for", 13f, MUTED), below(10))
+            addView(
+                buttons(lengths, listOf("1 min" to 60, "3 min" to 180, "5 min" to 300)) {
+                    prefs.breakSeconds = it
+                    changed()
+                },
+                below(6),
+            )
+        }
+        page.addView(breakLength, below(0))
+        page.addView(
+            label("Show me", 15f).apply {
+                gravity = Gravity.CENTER
+                minHeight = dp(48)
+                background = rounded(CARD, CARD)
+                setOnClickListener { if (catIsOn()) CatService.showBreak(this@MainActivity) }
+            },
+            below(8),
+        )
+        breaksToday = label("", 13f, MUTED).apply { gravity = Gravity.CENTER }
+        page.addView(breaksToday, below(8))
+
         page.addView(label("What should it do?", 16f, bold = true), below(22))
         page.addView(
             buttons(modes, listOf("Walk around" to true, "Stay here" to false)) {
@@ -86,11 +127,9 @@ class MainActivity : Activity() {
         page.addView(focusTitle, below(22))
         page.addView(label("It naps while you work, then wakes you for a break", 13f, MUTED), below(2))
         focusButtons = buttons(LinkedHashMap(), listOf("15 min" to 15, "25 min" to 25, "50 min" to 50)) {
-            if (CatService.running) {
+            if (catIsOn()) {
                 CatService.focus(this, it)
                 power.postDelayed(::refresh, 300)
-            } else {
-                Toast.makeText(this, "Turn the cat on first", Toast.LENGTH_SHORT).show()
             }
         }
         page.addView(focusButtons, below(8))
@@ -113,11 +152,22 @@ class MainActivity : Activity() {
             },
             below(8),
         )
-        page.addView(toggle("Fall to the bottom", "Off: put it at any height", prefs.gravity) { prefs.gravity = it }, below(14))
+        page.addView(
+            toggle(
+                "Notices your phone", "Dances to music, eats while it charges, chases the flashlight, gets dizzy when you shake it",
+                prefs.senses,
+            ) { prefs.senses = it },
+            below(14),
+        )
+        page.addView(toggle("Fall to the bottom", "Off: put it at any height", prefs.gravity) { prefs.gravity = it })
         page.addView(toggle("Hide when the phone is sideways", "Out of the way for films and games", prefs.hideSideways) { prefs.hideSideways = it })
         page.addView(toggle("Sounds", "Always quiet when your phone is on silent", prefs.sound) { prefs.sound = it })
         page.addView(
-            label("The cat only draws itself. It can't see what's on your screen, and it never uses the internet.", 13f, MUTED),
+            label(
+                "The cat can't see your screen or hear what you play. It only notices that you touch the screen (not where), " +
+                    "and that something plays, charges, shines or shakes. It keeps nothing, and it never uses the internet.",
+                13f, MUTED,
+            ),
             below(20),
         )
 
@@ -176,14 +226,34 @@ class MainActivity : Activity() {
         power.postDelayed(::refresh, 200)
     }
 
+    private fun catIsOn(): Boolean {
+        if (!CatService.running) Toast.makeText(this, "Turn the cat on first", Toast.LENGTH_SHORT).show()
+        return CatService.running
+    }
+
+    private fun <T> mark(views: Map<T, View>, chosen: T) = views.forEach { (value, view) ->
+        view.background = if (value == chosen) rounded(SELECTED, ACCENT) else rounded(CARD, CARD)
+        view.isSelected = value == chosen
+    }
+
     private fun refresh() {
         val on = CatService.running
         power.text = if (on) "Turn off" else "Turn on"
         power.background = rounded(if (on) CARD else ACCENT, if (on) ACCENT else ACCENT)
         hint.text = if (on) "Tap to pet · drag to carry · hold for food, play and sleep" else ""
-        cards.forEach { (id, card) -> card.background = if (id == prefs.skin) rounded(SELECTED, ACCENT) else rounded(CARD, CARD) }
-        sizes.forEach { (size, view) -> view.background = if (size == prefs.scale) rounded(SELECTED, ACCENT) else rounded(CARD, CARD) }
-        modes.forEach { (walk, view) -> view.background = if (walk == prefs.wander) rounded(SELECTED, ACCENT) else rounded(CARD, CARD) }
+        mark(cards, prefs.skin)
+        mark(sizes, prefs.scale)
+        mark(modes, prefs.wander)
+        mark(breaks, prefs.breakEvery)
+        mark(lengths, prefs.breakSeconds)
+        breakLength.visibility = if (prefs.breakEvery == 0) View.GONE else View.VISIBLE
+        val rested = prefs.breaksOn(LocalDate.now().toString())
+        val next = (rested + 1).coerceAtMost(MOST_CATS)
+        breaksToday.text = if (rested == 0) {
+            "Every break you finish brings one more cat next time"
+        } else {
+            "Today: $rested ${if (rested == 1) "break" else "breaks"} \u00b7 next time $next cats come"
+        }
         names.forEach { (cat, view) -> view.text = prefs.nameOf(cat) }
         val friend = prefs.friend
         friendship.text = "\u2665  ${friend.title}  \u00b7  " + if (friend.name.isEmpty()) "Give it a name" else "Change name"

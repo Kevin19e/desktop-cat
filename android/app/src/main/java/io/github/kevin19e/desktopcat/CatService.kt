@@ -2,6 +2,7 @@ package io.github.kevin19e.desktopcat
 
 import android.annotation.SuppressLint
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,6 +15,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.RectF
@@ -27,6 +29,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.view.Choreographer
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
@@ -40,10 +43,14 @@ import android.widget.TextView
 import android.widget.Toast
 import java.time.LocalDate
 import java.util.Calendar
+import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.random.Random
 
 /** Keeps the cat on the screen, above other apps, until it is turned off. */
 class CatService : Service() {
@@ -53,8 +60,13 @@ class CatService : Service() {
     private lateinit var sprites: Sprites
     private lateinit var catView: CatView
     private lateinit var effects: EffectsView
+    private lateinit var props: List<Bitmap>
     private lateinit var sounds: Sounds
+    private lateinit var senses: Senses
     private lateinit var world: World
+    private var screenWidth = 0                      // all of it, with the system's bars
+    private var screenHeight = 0
+    private var screenOn = true
     private var skin = ""
     private val brain = CatBrain()
     private val handler = Handler(Looper.getMainLooper())
@@ -63,9 +75,17 @@ class CatService : Service() {
     private var catShown = false
     private var effectsShown = false
     private var menu: View? = null
+    private val clock = BreakClock()
+    private var nap: NapView? = null                 // the cat is huge
+    private var napEnds = 0L
+    private var napTrial = false
+    private var napRested = false
+    private var napAsleep = false
+    private var callCheck = 0L
     private var lastTick = 0L
     private var screenOffAt = 0L
     private val tick = Runnable { tick() }
+    private val frame = Choreographer.FrameCallback { tick() }
     private val turned = Runnable {
         measureScreen()
         resume()
@@ -84,17 +104,24 @@ class CatService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {        // nobody is looking: use no power at all
+                    screenOn = false
                     screenOffAt = SystemClock.elapsedRealtime()
+                    clock.screenOff(screenOffAt / 1000.0)
                     closeMenu()
-                    handler.removeCallbacks(tick)
+                    pause()
                 }
-                Intent.ACTION_SCREEN_ON -> resume()
+                Intent.ACTION_SCREEN_ON -> {
+                    screenOn = true
+                    resume()
+                }
                 Intent.ACTION_USER_PRESENT -> {
                     resume()
-                    if (screenOffAt != 0L && SystemClock.elapsedRealtime() - screenOffAt > AWAY_MS) brain.welcomeBack()
+                    val away = SystemClock.elapsedRealtime() - screenOffAt
+                    if (screenOffAt != 0L && away > AWAY_MS && nap == null) brain.welcomeBack()
                     screenOffAt = 0L
                 }
             }
+            senses.set(prefs.senses, screenOn)
         }
     }
 
@@ -119,9 +146,10 @@ class CatService : Service() {
         sounds = Sounds(this)
         catView = CatView(ui).apply { setOnTouchListener(Fingers()) }
         catView.contentDescription = "Desktop cat"
-        effects = EffectsView(
-            ui, assets.bitmap("props/heart.png"), assets.bitmap("props/sparkle.png"), assets.bitmap("props/food_bowl.png"),
-        )
+        props = listOf("heart", "sparkle", "food_bowl").map { assets.bitmap("props/$it.png") }
+        effects = EffectsView(ui, props[0], props[1], props[2])
+        senses = Senses(this, handler, ::noticed)
+        screenOn = getSystemService(PowerManager::class.java).isInteractive
         applySettings()
         brain.place(world.right - 90 * world.unit, world.floor)
         registerReceiver(
@@ -134,6 +162,7 @@ class CatService : Service() {
         )
         ui.registerComponentCallbacks(windowEvents)
         running = true
+        senses.set(prefs.senses, screenOn)
         resume()
         brain.welcomeBack()
     }
@@ -152,23 +181,24 @@ class CatService : Service() {
             ACTION_FOCUS -> startFocus(intent.getIntExtra(EXTRA_MINUTES, 25))
             ACTION_FOCUS_STOP -> stopFocus()
             ACTION_FOCUS_DONE -> if (focusUntil != 0L) finishFocus()
+            ACTION_SHOW_BREAK -> takeBreak(trial = true)
         }
-        val screenOn = getSystemService(PowerManager::class.java).isInteractive
         if (intent?.action != ACTION_OFF && screenOn) resume()
         return START_STICKY
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(tick)
+        pause()
         handler.removeCallbacks(turned)
         if (running) {
             running = false
             ui.unregisterComponentCallbacks(windowEvents)
             unregisterReceiver(screenEvents)
+            senses.release()
             closeMenu()
-            hideEffects()
-            if (catShown) windows.removeView(catView)
-            catShown = false
+            nap?.let(windows::removeView)
+            nap = null
+            hideCat()
             if (focusUntil != 0L) getSystemService(AlarmManager::class.java).cancel(focusAlarm())
             focusUntil = 0
             sounds.release()
@@ -196,7 +226,19 @@ class CatService : Service() {
             brain.personality = PERSONALITIES.getValue(skin)
         }
         brain.affection = prefs.friend.affection
-        if (running) showNotification()
+        clock.every = prefs.breakEvery * 60
+        clock.rest = prefs.breakSeconds
+        // Touches elsewhere are only noticed when they are needed. Android tells that there was one, not where.
+        val watch = WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        val flags = if (clock.every > 0) catParams.flags or watch else catParams.flags and watch.inv()
+        if (flags != catParams.flags) {
+            catParams.flags = flags
+            if (catShown) windows.updateViewLayout(catView, catParams)
+        }
+        if (running) {
+            senses.set(prefs.senses, screenOn)
+            showNotification()
+        }
         measureScreen()
     }
 
@@ -210,6 +252,8 @@ class CatService : Service() {
             val metrics = windows.maximumWindowMetrics
             width = metrics.bounds.width()
             height = metrics.bounds.height()
+            screenWidth = width
+            screenHeight = height
             val bars = metrics.windowInsets.getInsetsIgnoringVisibility(
                 WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
             )
@@ -218,12 +262,23 @@ class CatService : Service() {
         } else {
             val size = android.graphics.Point()
             @Suppress("DEPRECATION")
+            windows.defaultDisplay.getRealSize(size)
+            screenWidth = size.x
+            screenHeight = size.y
+            @Suppress("DEPRECATION")
             windows.defaultDisplay.getSize(size)     // without the navigation bar
             width = size.x
             height = size.y
         }
         world = World(0.0, top.toDouble(), width.toDouble(), (height - bottom).toDouble(), unit, prefs.wander, prefs.gravity)
         effects.unit = unit.toFloat()
+        nap?.let { view ->
+            arrange(view)
+            val params = view.layoutParams as WindowManager.LayoutParams
+            params.width = screenWidth
+            params.height = screenHeight
+            windows.updateViewLayout(view, params)
+        }
     }
 
     private val sideways get() = world.right > world.floor
@@ -306,25 +361,171 @@ class CatService : Service() {
         this, 7, Intent(this, CatService::class.java).setAction(ACTION_FOCUS_DONE), PendingIntent.FLAG_IMMUTABLE,
     )
 
+    // -------------------------------------------------------------------- breaks
+    /** The screen was touched somewhere else. That is all we know, and all we want to know. */
+    private fun touchedElsewhere() {
+        val free = { menu == null && nap == null && focusUntil == 0L && !brain.busy && !senses.busy }
+        when (clock.touched(SystemClock.elapsedRealtime() / 1000.0, free)) {
+            BreakClock.News.SOON -> {
+                brain.announceBreak()
+                resume()
+            }
+            BreakClock.News.NOW -> takeBreak()
+            null -> Unit
+        }
+    }
+
+    /** Your cat grows huge and sleeps on the screen. [trial]: only to show how that looks. */
+    private fun takeBreak(trial: Boolean = false) {
+        if (nap != null) return
+        if (!Settings.canDrawOverlays(this)) return stopSelf()
+        closeMenu()
+        val today = LocalDate.now().toString()
+        // Every break you finish brings one more cat next time, on each day in a different order.
+        val count = min(MOST_CATS, 1 + prefs.breaksOn(today))
+        val friends = loadCats(assets).map { it.id }.filter { it != skin }.shuffled(Random(today.hashCode())).take(count - 1)
+        val minutes = max(1, (clock.used / 60).roundToInt())
+        val time = if (minutes == 1) "1 minute" else "$minutes minutes"
+        val view = NapView(
+            ui, sprites, count, EffectsView(ui, props[0], props[1], props[2]),
+            why = if (trial) "This is how a break looks." else "You have been on your phone for $time.",
+            hint = if (trial || prefs.breakSeen) "" else "You can change or stop this in the Desktop Cat app.",
+        )
+        view.onShown = {
+            hideEffects()
+            hideCat()
+        }
+        view.onThud = { if (prefs.sound) sounds.play("hop") }
+        view.onPet = { if (prefs.sound) sounds.play("purr") }
+        view.onAnswer = { later ->
+            when {
+                trial -> Unit
+                later -> clock.snooze()
+                else -> clock.restart()
+            }
+            view.leave(hurry = true)
+            resume()
+        }
+        nap = view
+        napTrial = trial
+        napRested = false
+        napAsleep = brain.toldToSleep
+        napEnds = SystemClock.elapsedRealtime() + 1000L * (if (trial) TRIAL_SECONDS else prefs.breakSeconds)
+        arrange(view)
+        windows.addView(
+            view,
+            overlay(touchable = true).apply {
+                flags = flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()     // for the back button
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                title = "Cat break"
+                width = screenWidth
+                height = screenHeight
+            },
+        )
+        Log.i(TAG, "Break: $count cats, $minutes min used, trial $trial")
+        if (friends.isNotEmpty()) thread {
+            val loaded = friends.map { Sprites(assets, it, NapView.SHEETS) }
+            handler.post { view.join(loaded) }
+        }
+        if (screenOn) resume()
+    }
+
+    private fun arrange(view: NapView) {
+        val half = HALF_WIDTH * world.unit
+        val small = Pose(
+            "jump", 0, brain.x.coerceIn(half, max(half, world.right - half)), min(brain.y, world.floor), world.unit, brain.facing,
+        )
+        view.arrange(screenWidth, screenHeight, world, small)
+    }
+
+    private fun tickNap(view: NapView, dt: Double) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - callCheck > 1000) {
+            callCheck = now
+            if (senses.calling) {                    // nothing may cover a call or an alarm
+                if (!napTrial) clock.snooze()
+                return finishNap(view)
+            }
+        }
+        // It waits until you see it wake up, too.
+        if (now >= napEnds && !view.leaving && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            napRested = !napTrial
+            if (prefs.sound) sounds.play("meow")
+            view.leave(hurry = false)
+        }
+        view.update(dt, (napEnds - now) / 1000.0)
+        if (view.gone) return finishNap(view)
+        if (view.still) handler.postDelayed(tick, 80) else Choreographer.getInstance().postFrameCallback(frame)
+    }
+
+    private fun finishNap(view: NapView) {
+        nap = null
+        if (napTrial) {
+            brain.backFromBreak(rested = false, asleep = napAsleep)
+        } else {
+            prefs.breakSeen = true
+            brain.backFromBreak(napRested, napAsleep)
+        }
+        if (napRested) {
+            clock.restart()
+            val today = LocalDate.now().toString()
+            prefs.finishedBreak(today)
+            befriend("break", brain.state)
+            if (prefs.breaksOn(today) < MOST_CATS) {
+                Toast.makeText(this, "Good break! Next time another cat joins.", Toast.LENGTH_LONG).show()
+            }
+        }
+        Log.i(TAG, "Break is over, rested $napRested")
+        resume()                                     // the small cat comes first, then the big one goes
+        handler.postDelayed({ windows.removeView(view) }, 80)
+    }
+
+    // ----------------------------------------------------------------- the phone
+    private fun noticed(news: Senses.News) {
+        if (!running) return
+        Log.i(TAG, "Noticed: $news")
+        val here = nap == null && menu == null && !hidden
+        when (news) {
+            Senses.News.BATTERY_LOW -> brain.tire(true)
+            Senses.News.BATTERY_OKAY -> brain.tire(false)
+            Senses.News.LIGHT_OFF -> brain.lightOff()
+            Senses.News.LIGHT_ON -> if (here) brain.hunt()
+            Senses.News.MUSIC -> if (here) brain.dance()
+            Senses.News.CHARGER -> if (here) brain.charge()
+            Senses.News.SHAKEN -> if (here) brain.shake()
+        }
+    }
+
     // ---------------------------------------------------------------------- loop
     private fun resume() {
-        handler.removeCallbacks(tick)
+        pause()
         lastTick = SystemClock.uptimeMillis()
         handler.post(tick)
     }
 
+    private fun pause() {
+        handler.removeCallbacks(tick)
+        Choreographer.getInstance().removeFrameCallback(frame)
+    }
+
+    private fun hideCat() {
+        if (catShown) windows.removeView(catView)
+        catShown = false
+    }
+
     private fun tick() {
-        if (hidden) {                                // e.g. a film in landscape; turning back wakes us
-            hideEffects()
-            if (catShown) windows.removeView(catView)
-            catShown = false
-            return
-        }
         val now = SystemClock.uptimeMillis()
         val dt = (now - lastTick) / 1000.0
         lastTick = now
+        nap?.let { return tickNap(it, dt) }
+        if (hidden) {                                // e.g. a film in landscape; turning back wakes us
+            hideEffects()
+            hideCat()
+            return
+        }
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         if (focusUntil != 0L && System.currentTimeMillis() >= focusUntil) finishFocus()
+        brain.music = senses.music
         brain.update(dt, world.copy(night = hour >= 23 || hour < 6))
         while (brain.sounds.isNotEmpty()) brain.sounds.removeFirst().let { if (prefs.sound) sounds.play(it) }
         draw()
@@ -343,6 +544,13 @@ class CatService : Service() {
         val flip = brain.facing < 0
         // The window hugs the space this animation needs: whatever it covers cannot be tapped.
         val space = sprites.space(sheet)
+        if (brain.state == State.DANCE) {            // the same for every beat
+            space.union(sprites.space("happy"))
+            space.union(sprites.space("follow"))
+            space.union(sprites.space("jump"))
+        }
+        if (brain.state == State.DANCE || brain.tilt != 0.0) space.inset(-18f, 0f)
+        if (brain.state == State.DANCE) space.top -= 18f
         val left = (if (flip) -space.right else space.left) * u
         val right = (if (flip) -space.left else space.right) * u
         val x = floor(brain.x + left).toInt()
@@ -350,12 +558,12 @@ class CatService : Service() {
         val width = ceil(right - left).toInt() + 1
         val height = ceil((space.bottom - space.top) * u).toInt() + 1
         val feetX = (brain.x - x).toFloat()
-        val feetY = (brain.y - y).toFloat()
+        val feetY = (brain.y - y - brain.lift * u).toFloat()
         val frame = RectF(
             feetX + sprites.originX * u, feetY + sprites.originY * u,
             feetX + (sprites.originX + sprites.width) * u, feetY + (sprites.originY + sprites.height) * u,
         )
-        catView.show(sprites.frame(sheet, brain.anim.index), frame, feetX, flip)
+        catView.show(sprites.frame(sheet, brain.anim.index), frame, feetX, feetY, flip, brain.tilt.toFloat())
         val p = catParams
         if (catShown && p.x == x && p.y == y && p.width == width && p.height == height) return
         p.x = x
@@ -364,6 +572,8 @@ class CatService : Service() {
         p.height = height
         if (catShown) {
             windows.updateViewLayout(catView, p)
+        } else if (!Settings.canDrawOverlays(this)) {            // the permission was taken away
+            stopSelf()
         } else {
             windows.addView(catView, p)
             catShown = true
@@ -374,11 +584,12 @@ class CatService : Service() {
     /** A second window above the cat, there only while something floats. */
     private fun drawEffects(dt: Float) {
         val u = world.unit.toFloat()
-        if (brain.effects.isEmpty() && !effects.active && !brain.showBowl) {
+        val dizzy = brain.state == State.DIZZY
+        if (!catShown || brain.effects.isEmpty() && !effects.active && !brain.showBowl && brain.light == null && !dizzy) {
             hideEffects()
             return
         }
-        val width = (300 * u).roundToInt()
+        val width = max(300 * u, 280 * resources.displayMetrics.density).roundToInt()       // room for a sentence
         val height = (210 * u).roundToInt()
         val x = (brain.x - width / 2).roundToInt()
         val y = (brain.y - height + 6 * u).roundToInt()
@@ -394,6 +605,9 @@ class CatService : Service() {
             }
         }
         effects.bowlAt = if (brain.showBowl) feetX + side * 78 * u to feetY else null
+        effects.lightAt = brain.light?.let { (it - x).toFloat() to feetY - 12 * u }
+        effects.starsAt = if (dizzy) feetX + side * 14 * u to ears + 2 * u else null
+        effects.visible = -x.toFloat() to (world.right - x).toFloat()
         effects.update(dt)
         effectParams.x = x
         effectParams.y = y
@@ -442,6 +656,10 @@ class CatService : Service() {
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(view: View, event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                touchedElsewhere()
+                return false
+            }
             // The window moves along with the finger, so use positions on the screen.
             val onScreen = MotionEvent.obtain(event).apply { offsetLocation(event.rawX - event.x, event.rawY - event.y) }
             when (event.actionMasked) {
@@ -620,6 +838,8 @@ class CatService : Service() {
         private const val ACTION_FOCUS = "focus"
         private const val ACTION_FOCUS_STOP = "focus-stop"
         private const val ACTION_FOCUS_DONE = "focus-done"
+        private const val ACTION_SHOW_BREAK = "show-break"
+        private const val TRIAL_SECONDS = 15
         private const val EXTRA_MINUTES = "minutes"
         private const val BREAKS = "breaks"
 
@@ -643,6 +863,7 @@ class CatService : Service() {
         fun settingsChanged(context: Context) = tell(context, ACTION_SETTINGS)
         fun modeChanged(context: Context) = tell(context, ACTION_MODE)
         fun stopFocus(context: Context) = tell(context, ACTION_FOCUS_STOP)
+        fun showBreak(context: Context) = tell(context, ACTION_SHOW_BREAK)
         fun focus(context: Context, minutes: Int) = tell(context, ACTION_FOCUS) { putExtra(EXTRA_MINUTES, minutes) }
 
         private fun tell(context: Context, action: String, extra: Intent.() -> Unit = {}) {

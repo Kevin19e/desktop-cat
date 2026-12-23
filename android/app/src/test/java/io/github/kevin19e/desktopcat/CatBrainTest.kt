@@ -187,6 +187,215 @@ class CatBrainTest {
         assertEquals(1000.0, brain.y, 0.0)
     }
 
+    // --------------------------------------------------------------- the phone
+    @Test fun dancesToMusicAndStaysInPlace() {
+        for (name in PERSONALITIES.keys) {
+            val brain = cat(name)
+            brain.run(1.0)
+            brain.dance()
+            assertEquals(State.DANCE, brain.state)
+            val x = brain.x
+            var highest = 0.0
+            val pictures = mutableSetOf<Pair<String, Int>>()
+            val sides = mutableSetOf<Int>()
+            brain.run(7.2) {
+                assertEquals(State.DANCE, brain.state)
+                assertEquals(x, brain.x, 0.0)
+                assertTrue(brain.lift >= 0)
+                highest = maxOf(highest, brain.lift)
+                pictures += brain.anim.sheet to brain.anim.index
+                sides += brain.facing
+            }
+            assertTrue(highest > 25)
+            assertEquals(5, pictures.size)
+            assertEquals(2, sides.size)
+            assertTrue("note" in brain.effects)
+            brain.run(0.5)
+            assertEquals(State.HAPPY, brain.state)
+            assertEquals(0.0, brain.lift, 0.0)
+        }
+    }
+
+    @Test fun whileMusicPlaysItDancesNowAndThen() {
+        fun dances(music: Boolean): Int {
+            val brain = cat("tabby", 5)
+            brain.music = music
+            var n = 0
+            var before = brain.state
+            brain.run(3600.0) {
+                if (brain.state == State.DANCE && before != State.DANCE) n++
+                before = brain.state
+            }
+            return n
+        }
+        assertEquals(0, dances(false))
+        assertTrue(dances(true) in 5..120)
+    }
+
+    @Test fun nothingOnThePhoneWakesACatYouPutToSleep() {
+        val brain = cat()
+        brain.run(1.0)
+        brain.sleep()
+        assertTrue(brain.toldToSleep)
+        brain.dance()
+        brain.charge()
+        brain.hunt()
+        brain.tire(true)
+        brain.run(60.0)
+        assertTrue(brain.toldToSleep)
+        val napping = cat()                                // but its own nap can wait
+        napping.run(1.0)
+        napping.tire(true)
+        assertTrue(napping.sleeping && !napping.toldToSleep)
+        assertTrue("battery" in napping.effects)
+        napping.tire(false)
+        napping.charge()
+        napping.run(4.0)
+        assertEquals(State.EAT, napping.state)
+    }
+
+    @Test fun theChargerIsFood() {
+        val brain = cat()
+        brain.run(1.0)
+        brain.sounds.clear()
+        brain.charge()
+        assertTrue(brain.showBowl && "bolt" in brain.effects)
+        assertFalse("meow" in brain.sounds)                // it does not wake anybody at night
+        brain.run(6.0)
+        assertFalse(brain.showBowl)
+    }
+
+    @Test fun aLowBatteryMakesItSleepy() {
+        fun asleep(weak: Boolean): Int {
+            val brain = cat("orange")
+            brain.run(1.0)
+            brain.tire(weak)
+            var n = 0
+            brain.run(1200.0) {
+                if (brain.sleeping) n++
+                if (weak) assertFalse(brain.state in setOf(State.RUN, State.PLAY))
+            }
+            return n
+        }
+        assertEquals(0, asleep(false))                     // not tired yet
+        assertTrue(asleep(true) > 10_000)                  // of 24,000 moments
+    }
+
+    @Test fun itHuntsTheLightButNeverLeavesTheScreen() {
+        for (seed in 1..30) for (x in listOf(120.0, 540.0, 960.0)) {
+            val brain = cat("orange", seed)
+            brain.run(0.1)
+            brain.place(x, 2300.0)
+            brain.hunt()
+            assertEquals(State.HUNT, brain.state)
+            var lit = 0
+            var ran = 0.0
+            var before = brain.x
+            var seconds = 0.0
+            while (brain.state == State.HUNT && seconds < 60) {
+                brain.update(0.033, phone)
+                seconds += 0.033
+                assertTrue(brain.x in 120.0..960.0 && brain.y in 2150.0..2300.0)
+                brain.light?.let {
+                    lit++
+                    assertTrue("$it", it in 0.0..1080.0)
+                    assertTrue(kotlin.math.abs(it - brain.x) <= (LIGHT_AHEAD + 5) * phone.unit)
+                }
+                ran += kotlin.math.abs(brain.x - before)
+                before = brain.x
+            }
+            assertTrue("$seconds", seconds in 4.0..25.0)
+            assertTrue(lit > 20 && ran > 300)
+            assertEquals(State.LOOK, brain.state)
+            assertEquals("?", brain.effects.last())
+            assertEquals(null, brain.light)
+        }
+    }
+
+    @Test fun theLightGoesOffOrTheCatMustStay() {
+        val brain = cat()
+        brain.run(0.1)
+        brain.hunt()
+        brain.run(1.0)
+        brain.lightOff()
+        assertEquals(State.LOOK, brain.state)
+        val staying = phone.copy(wander = false)
+        val calm = cat()
+        calm.run(0.1, staying)
+        val x = calm.x
+        calm.hunt()
+        assertTrue("!" in calm.effects)
+        calm.run(10.0, staying)
+        assertEquals(x, calm.x, 0.0)
+        val sleepy = cat()                                 // off again before it is awake
+        sleepy.run(1.0)
+        sleepy.tire(true)
+        sleepy.tire(false)
+        sleepy.hunt()
+        sleepy.lightOff()
+        sleepy.run(4.0)
+        assertFalse(sleepy.state == State.HUNT)
+    }
+
+    @Test fun turningThePhoneInTheMiddleOfAJumpEndsWell() {
+        val sideways = World(0.0, 60.0, 2300.0, 1000.0, unit = 2.0, wander = false)
+        for (steps in 1..150 step 7) {
+            val brain = cat("orange", steps)
+            brain.run(0.1)
+            brain.hunt()
+            repeat(steps) { brain.update(0.033, phone) }
+            brain.run(20.0, sideways)
+            assertEquals("$steps", 1000.0, brain.y, 0.0)
+            assertFalse(brain.state == State.HUNT)
+        }
+        val brain = cat("orange")                          // the same for an ordinary jump
+        while (brain.state != State.JUMP) brain.update(0.05, phone)
+        brain.update(0.2, phone)
+        brain.run(3.0, sideways)
+        assertFalse(brain.state == State.JUMP)
+        assertEquals(1000.0, brain.y, 0.0)
+    }
+
+    @Test fun shakingMakesItDizzy() {
+        val brain = cat()
+        brain.run(1.0)
+        brain.sleep()
+        brain.shake()
+        assertEquals(State.FALL, brain.state)
+        var highest = brain.y
+        brain.run(0.9) { highest = minOf(highest, brain.y) }
+        assertTrue("$highest", highest < 2300 - 80 * phone.unit)
+        assertEquals(State.DIZZY, brain.state)
+        brain.shake()
+        assertEquals(State.DIZZY, brain.state)
+        brain.run(3.2)
+        assertEquals("hmph", brain.effects.last())
+        assertEquals(State.LOOK, brain.state)
+        val floating = phone.copy(gravity = false)
+        val high = cat()
+        high.place(500.0, 900.0)
+        high.run(0.1, floating)
+        high.shake()
+        assertEquals(State.DIZZY, high.state)
+        high.run(2.0, floating)
+        assertEquals(900.0, high.y, 0.0)
+    }
+
+    @Test fun itSaysThatABreakComesAndIsHappyAfterwards() {
+        val brain = cat()
+        brain.run(1.0)
+        brain.announceBreak()
+        assertTrue(brain.effects.any { it.startsWith(SAY) })
+        assertEquals("wake", brain.anim.sheet)
+        brain.run(5.0)
+        brain.backFromBreak(rested = true, asleep = false)
+        assertEquals(State.HAPPY, brain.state)
+        brain.backFromBreak(rested = false, asleep = false)
+        assertEquals(State.SIT, brain.state)
+        brain.backFromBreak(rested = false, asleep = true)
+        assertTrue(brain.toldToSleep)
+    }
+
     @Test fun personalitiesOnlyUseKnownBehaviours() {
         assertEquals(5, PERSONALITIES.size)
         PERSONALITIES.values.forEach { assertTrue(WEIGHTS.keys.containsAll(it.likes.keys)) }

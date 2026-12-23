@@ -20,8 +20,8 @@ private fun AssetManager.text(path: String) = open(path).bufferedReader().use { 
 fun AssetManager.bitmap(path: String): Bitmap =
     open(path).use { BitmapFactory.decodeStream(it) } ?: error("Unreadable image: $path")
 
-/** One cat's frames. All measurements are in cat-units (the desktop's pixels at scale 1). */
-class Sprites(assets: AssetManager, skin: String) {
+/** One cat's frames ([only] some sheets). All measurements are in cat-units (the desktop's pixels at scale 1). */
+class Sprites(assets: AssetManager, skin: String, only: Set<String>? = null) {
     private val folder = "cats/$skin"
     private val info = JSONObject(assets.text("$folder/manifest.json"))
     private val size = info.optDouble("size", 1.0).toFloat()
@@ -36,6 +36,7 @@ class Sprites(assets: AssetManager, skin: String) {
     init {
         val animations = info.getJSONObject("animations")
         for (sheet in animations.keys()) {
+            if (only != null && sheet !in only) continue
             val files = animations.getJSONObject(sheet).getJSONArray("frames")
             val images = (0 until files.length()).map { assets.bitmap("$folder/${files.getString(it)}") }
             frames[sheet] = images

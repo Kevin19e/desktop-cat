@@ -28,7 +28,7 @@ data class Friend(var name: String = "", var points: Int = 0, var day: String = 
         val LEVELS = listOf(
             0 to "New friends", 30 to "Good friends", 100 to "Close friends", 250 to "Best friends", 600 to "Inseparable",
         )
-        val POINTS = mapOf("pet" to 1, "feed" to 3, "play" to 2, "focus" to 10)
+        val POINTS = mapOf("pet" to 1, "feed" to 3, "play" to 2, "focus" to 10, "break" to 5)
         const val PER_DAY = 40              // friendship takes time, not a hundred taps
         const val MAX_NAME = 20
 
