@@ -450,7 +450,8 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
         } else {
             min(1.0, tiredness + dt * personality.sleepy * (if (w.night) 2.5 else 1.0) / 2700)
         }
-        if (w.gravity && !busy && state != State.JUMP && state != State.HUNT && y < w.floor - 1) {
+        val inTheAir = busy || state == State.JUMP || state == State.HUNT && huntPhase == 2
+        if (w.gravity && !inTheAir && y < w.floor - 1) {
             fall()                                          // the floor moved, e.g. the phone was turned
         }
         when (state) {

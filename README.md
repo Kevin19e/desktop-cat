@@ -262,6 +262,9 @@ work.
 - Once a day it asks GitHub for the newest version number, and shows a message if
   there is one. Nothing about you is sent and nothing is installed. Switch it off
   with **More → Tell me about new versions**.
+- **On Android** it notices that you touch the screen (not where), that something plays,
+  rings, charges, shines or shakes, and that the camera is in use (not what it sees). It
+  keeps none of that, and it never uses the internet.
 
 ---
 

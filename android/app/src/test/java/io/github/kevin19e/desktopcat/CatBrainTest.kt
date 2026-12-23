@@ -353,6 +353,18 @@ class CatBrainTest {
             assertEquals("$steps", 1000.0, brain.y, 0.0)
             assertFalse(brain.state == State.HUNT)
         }
+        for (steps in 1..150 step 7) {                     // and upright again: it does not go on hunting in mid-air
+            val wide = sideways.copy(wander = true)
+            val brain = cat("orange", steps)
+            brain.run(0.1, wide)
+            brain.hunt()
+            repeat(steps) { brain.update(0.033, wide) }
+            assertEquals(State.HUNT, brain.state)
+            brain.run(0.5, phone)
+            assertFalse("$steps", brain.state == State.HUNT)
+            while (brain.state == State.FALL) brain.update(0.05, phone)
+            assertEquals("$steps", 2300.0, brain.y, 0.0)
+        }
         val brain = cat("orange")                          // the same for an ordinary jump
         while (brain.state != State.JUMP) brain.update(0.05, phone)
         brain.update(0.2, phone)
