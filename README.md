@@ -115,6 +115,18 @@ sleep, the focus timer and to turn it off. In the app you can also give it a nam
 choose whether it walks around or stays where you put it. The Android cat never uses
 the internet.
 
+**It makes you take breaks.** After 30 minutes on your phone, your own cat grows huge,
+lies down on your screen and sleeps there for 5 minutes. It tells you one minute
+before, and you can always tap "5 more minutes" or "Not now". Every break you finish
+brings one more cat next time, up to five. Only tapping and scrolling counts, so it does
+not come in the middle of a film, and it waits while you are on a call or take a photo.
+In the app you choose when it comes (or never) and how long it sleeps.
+
+**It notices your phone.** It dances to music, eats while the phone charges, gets sleepy
+when the battery is low, chases the light of the flashlight and gets dizzy when you shake
+the phone. It needs no extra permission for this: Android only tells it *that* something
+plays or shines, never what. You can switch it off.
+
 ---
 
 ## Running from source

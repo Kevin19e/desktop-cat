@@ -165,7 +165,7 @@ class MainActivity : Activity() {
         page.addView(
             label(
                 "The cat can't see your screen or hear what you play. It only notices that you touch the screen (not where), " +
-                    "and that something plays, charges, shines or shakes. It keeps nothing, and it never uses the internet.",
+                    "and that something plays, charges, shines or shakes. It keeps none of that, and it never uses the internet.",
                 13f, MUTED,
             ),
             below(20),

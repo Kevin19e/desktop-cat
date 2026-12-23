@@ -1,11 +1,27 @@
-**The cat now lives on your Android phone.** It walks around on top of your other apps.
+**Your cat now makes you take breaks, and it notices what your phone does.**
 
-- Five cats, each with its own character
+## New in 1.1
+
+- **Break cat:** after 30 minutes on your phone, your own cat grows huge, lies down on your screen and sleeps
+  there for 5 minutes. Time to look up! It tells you one minute before, and you can always tap "5 more minutes"
+  or "Not now". You choose when it comes (after 20, 30, 45 or 60 minutes, or never) and how long it sleeps.
+- **Every break you finish brings one more cat next time**, up to five in a pile.
+- Only tapping and scrolling counts, so it does not come in the middle of a film. It waits while you are on a call
+  or take a photo, and a call or an alarm sends it away at once.
+- **It notices your phone:** it dances to music, eats while the phone charges, gets sleepy when the battery is low,
+  chases the light of the flashlight and gets dizzy when you shake the phone. You can switch this off.
+- Two sleeping cats had a white spot on their back. It is gone.
+
+The cat still can't see your screen or hear what you play, needs no new permission, and never uses the internet.
+
+## What it does
+
+- Five cats, each with its own character, walk around on top of your other apps
 - Tap to pet it, drag to carry it, hold for food, play, sleep and more
 - **Walk around** or **Stay here**: you decide
 - Give your cat a name and become better friends
 - **Focus timer:** the cat naps while you work, then wakes you for a break
-- No ads, no account, and it never uses the internet
+- No ads and no account
 
 ## Install
 
