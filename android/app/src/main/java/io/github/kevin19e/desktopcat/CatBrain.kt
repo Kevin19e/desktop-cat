@@ -188,12 +188,18 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
     }
 
     private fun eat() {
-        world?.let { if (x + facing * 105 * it.unit !in it.left..it.right) facing = -facing }   // room for the bowl
+        makeRoom(105)                                      // for the bowl
         enter(State.EAT, "happy", 4.5)
         showBowl = true
     }
 
+    /** At the edge of the screen it turns around for something that lies in front of it. */
+    private fun makeRoom(ahead: Int) {
+        world?.let { if (x + facing * ahead * it.unit !in it.left..it.right) facing = -facing }
+    }
+
     fun play() = whenAwake {
+        makeRoom(112)                                      // for the ball
         showBowl = false
         enter(State.PLAY, "play", between(4.0, 6.0))
         sounds += "chirp"
@@ -671,7 +677,7 @@ class CatBrain(var personality: Personality = Personality(), private val rng: Ra
                     val (lo, hi) = limits(w)
                     val far = between(170.0, 420.0) * s
                     var side = if (rng.nextBoolean()) 1 else -1
-                    if (x + side * far !in lo..hi) side = -side
+                    if (x + side * far !in lo..hi) side = if (hi - x > x - lo) 1 else -1        // where it can run
                     target = (x + side * far).coerceIn(lo, hi)
                     facing = if (target >= x) 1 else -1
                     shine()

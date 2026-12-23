@@ -42,15 +42,15 @@ class CatBrainTest {
         assertTrue(asleep("fluffy") > 2 * asleep("orange"))
     }
 
-    @Test fun theBowlIsAlwaysOnScreen() {
-        for (x in listOf(120.0, 500.0, 960.0)) for (seed in 1..20) {
+    @Test fun theBowlAndTheBallAreAlwaysOnScreen() {
+        for (x in listOf(120.0, 500.0, 960.0)) for (seed in 1..20) for (ball in listOf(false, true)) {
             val brain = cat("orange", seed)
             brain.run(seed.toDouble())
             brain.place(x, 2300.0)
             if (brain.sleeping || brain.state == State.WAKE) continue
-            brain.feed()
-            assertTrue(brain.showBowl)
-            assertTrue(brain.x + brain.facing * 105 * phone.unit in 0.0..1080.0)
+            if (ball) brain.play() else brain.feed()
+            assertEquals(!ball, brain.showBowl)
+            assertTrue(brain.x + brain.facing * (if (ball) 112 else 105) * phone.unit in 0.0..1080.0)
         }
     }
 
@@ -282,30 +282,35 @@ class CatBrainTest {
     }
 
     @Test fun itHuntsTheLightButNeverLeavesTheScreen() {
-        for (seed in 1..30) for (x in listOf(120.0, 540.0, 960.0)) {
+        // also a large cat, which has little room to run
+        for (w in listOf(phone, phone.copy(unit = 2.8))) for (seed in 1..30) for (at in listOf(0.0, 0.5, 1.0)) {
+            val lo = 60 * w.unit
+            val hi = 1080 - lo
             val brain = cat("orange", seed)
-            brain.run(0.1)
-            brain.place(x, 2300.0)
+            brain.run(0.1, w)
+            brain.place(lo + at * (hi - lo), 2300.0)
             brain.hunt()
             assertEquals(State.HUNT, brain.state)
             var lit = 0
-            var ran = 0.0
-            var before = brain.x
+            var from: Double? = null                       // where it was when the light came
             var seconds = 0.0
             while (brain.state == State.HUNT && seconds < 60) {
-                brain.update(0.033, phone)
+                brain.update(0.033, w)
                 seconds += 0.033
-                assertTrue(brain.x in 120.0..960.0 && brain.y in 2150.0..2300.0)
-                brain.light?.let {
+                assertTrue(brain.x in lo..hi && brain.y in 2300 - 75 * w.unit..2300.0)
+                val light = brain.light
+                if (light != null) {
                     lit++
-                    assertTrue("$it", it in 0.0..1080.0)
-                    assertTrue(kotlin.math.abs(it - brain.x) <= (LIGHT_AHEAD + 5) * phone.unit)
+                    if (from == null) from = brain.x
+                    assertTrue("$light", light in 0.0..1080.0)
+                    assertTrue(kotlin.math.abs(light - brain.x) <= (LIGHT_AHEAD + 5) * w.unit)
+                } else if (from != null) {                 // it ran after it, it did not jump on the spot
+                    assertTrue("$seed ${w.unit} $at", kotlin.math.abs(brain.x - from) > 100 * w.unit)
+                    from = null
                 }
-                ran += kotlin.math.abs(brain.x - before)
-                before = brain.x
             }
             assertTrue("$seconds", seconds in 4.0..25.0)
-            assertTrue(lit > 20 && ran > 300)
+            assertTrue(lit > 20)
             assertEquals(State.LOOK, brain.state)
             assertEquals("?", brain.effects.last())
             assertEquals(null, brain.light)
