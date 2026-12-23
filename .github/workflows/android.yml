@@ -56,6 +56,16 @@ jobs:
           name: DesktopCat-android-test
           path: DesktopCat-android-test.apk
 
+      - name: Get the published app, to try the update         # only once, because it counts as a download
+        if: startsWith(github.ref, 'refs/tags/')
+        run: curl -fsSL --retry 3 -o published.apk https://github.com/Kevin19e/desktop-cat/releases/download/android-v1.0.0/DesktopCat-android.apk
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: published
+          path: published.apk
+
       - uses: actions/upload-artifact@v4       # a pretend app that plays music, an alarm, ... for the tests
         with:
           name: stage
@@ -80,6 +90,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: stage
+      - uses: actions/download-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/') && matrix.test == 'basics'
+        with:
+          name: published
 
       - name: Start a virtual phone
         timeout-minutes: 9
@@ -97,6 +111,11 @@ jobs:
           timeout 100 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat emulator.log; exit 1; }
           timeout 420 bash -c 'until [ "$('"$ANDROID_HOME"'/platform-tools/adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
           sleep 15
+
+      - name: Update the published app
+        if: startsWith(github.ref, 'refs/tags/') && matrix.test == 'basics'      # that needs the same key
+        timeout-minutes: 4
+        run: ./android/emulator/update.sh published.apk DesktopCat-android-test.apk
 
       - name: Try the app
         timeout-minutes: 10

@@ -30,7 +30,7 @@ The cat still can't see your screen or hear what you play, needs no new permissi
    warn that it does not know the app, because it does not come from the Play Store.
 3. Open Desktop Cat, pick a cat, tap **Turn on** and allow **Display over other apps**.
 
-Did you try a test version before? Remove that one first.
+Already have 1.0? Just install 1.1 over it: your cat keeps its name and is still your friend.
 
 Needs Android 8 or newer. Tested on Android 10, 11, 14 and 16.
 
