@@ -124,6 +124,8 @@ class EffectsView(context: Context, private val heart: Bitmap, private val spark
         shader = RadialGradient(0f, 0f, 24f, colors, floatArrayOf(0.3f, 0.72f, 1f), Shader.TileMode.CLAMP)
     }
     private var turning = 0f
+    private var drawn = false
+    private var waited = 0f
     var unit = 1f
     /** Where the food bowl stands, the spot of light is and the stars go round, or null. */
     var bowlAt: Pair<Float, Float>? = null
@@ -132,7 +134,10 @@ class EffectsView(context: Context, private val heart: Bitmap, private val spark
 
     val active get() = items.isNotEmpty() || bowlAt != null || lightAt != null || starsAt != null
 
+    /** The window goes. */
     fun clear() {
+        drawn = false
+        waited = 0f
         items.clear()
         bowlAt = null
         lightAt = null
@@ -161,6 +166,11 @@ class EffectsView(context: Context, private val heart: Bitmap, private val spark
     private fun spread(by: Float) = (Random.nextFloat() * 2 - 1) * by * unit
 
     fun update(dt: Float) {
+        invalidate()
+        if (!drawn && waited < 1) {                        // a slow phone needs a moment to open the window
+            waited += dt
+            return
+        }
         turning += dt
         val iterator = items.iterator()
         while (iterator.hasNext()) {
@@ -170,13 +180,13 @@ class EffectsView(context: Context, private val heart: Bitmap, private val spark
             p.y += p.vy * dt
             if (p.age >= p.life) iterator.remove()
         }
-        invalidate()
     }
 
     /** The window moved: keep floating things where they are on the screen. What the cat says stays with the cat. */
     fun shift(dx: Float, dy: Float) = items.filter { !it.kind.startsWith(SAY) }.forEach { it.x -= dx; it.y -= dy }
 
     override fun onDraw(canvas: Canvas) {
+        drawn = true
         bowlAt?.let { (x, y) -> image(canvas, bowl, x, y - bowl.height * 0.3f * unit, 0.6f, 255) }
         lightAt?.let { (x, y) -> at(canvas, x, y, 1f) { canvas.drawCircle(0f, 0f, 24f, shine) } }
         starsAt?.let { (x, y) ->
