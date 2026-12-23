@@ -730,7 +730,7 @@ class CatService : Service() {
                 setTextColor(Color.rgb(242, 238, 255))
                 gravity = Gravity.CENTER
                 minHeight = (48 * density).roundToInt()
-                setPadding((14 * density).roundToInt(), 0, (14 * density).roundToInt(), 0)
+                setPadding((4 * density).roundToInt(), 0, (4 * density).roundToInt(), 0)        // huge letters fit, too
                 setOnClickListener {
                     closeMenu()
                     action()
