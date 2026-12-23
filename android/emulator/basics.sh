@@ -15,7 +15,7 @@ tap_text "Not now" || tap_text "NOT NOW"
 adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
 [ "$SDK" -ge 33 ] && adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 tap_text "Orange Tabby"; sleep 1
-tap_text ".*Give it a name"; sleep 1; for c in M i m i; do adb shell input text $c; done; sleep 1;   # in one go the letters can swap places
+tap_text ".*Give it a name"; sleep 1; for c in M i m i; do adb shell input text $c; sleep 0.3; done; sleep 1;   # in one go the letters can swap places
   shot 02b-name; tap_text "Save" || tap_text "SAVE"; sleep 1
 check "the name is kept" 'prefs | grep -q "name-orange.*Mimi"'
 tap_text "Turn on"; sleep 3; shot 03-on
