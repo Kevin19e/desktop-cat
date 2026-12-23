@@ -1,5 +1,6 @@
 package io.github.kevin19e.desktopcat.stage
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -7,12 +8,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.view.WindowInsetsController
@@ -22,10 +26,11 @@ import kotlin.math.sin
 
 /**
  * adb shell am start -n io.github.kevin19e.desktopcat.stage/.StageActivity --es do music
- * (music, alarm, quiet, light, dark)
+ * (music, alarm, photo, quiet, light, dark)
  */
 class StageActivity : Activity() {
     private var player: AudioTrack? = null
+    private var camera: CameraDevice? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +55,7 @@ class StageActivity : Activity() {
         when (intent.getStringExtra("do")) {
             "music" -> play(AudioAttributes.USAGE_MEDIA)
             "alarm" -> play(AudioAttributes.USAGE_ALARM)
+            "photo" -> photo()
             "quiet" -> stop()
             "light" -> light(true)
             "dark" -> light(false)
@@ -59,6 +65,33 @@ class StageActivity : Activity() {
     private fun stop() {
         player?.release()
         player = null
+        camera?.close()
+        camera = null
+    }
+
+    /** Opens the camera like a camera app does. */
+    @SuppressLint("MissingPermission")
+    private fun photo() {
+        val cameras = getSystemService(CameraManager::class.java)
+        val first = cameras.cameraIdList.firstOrNull()
+        if (first == null) {
+            Log.i("Stage", "This phone has no camera")
+            return
+        }
+        val opened = object : CameraDevice.StateCallback() {
+            override fun onOpened(device: CameraDevice) {
+                camera = device
+                Log.i("Stage", "The camera is open")
+            }
+
+            override fun onDisconnected(device: CameraDevice) = device.close()
+
+            override fun onError(device: CameraDevice, error: Int) {
+                Log.i("Stage", "The camera has error $error")
+                device.close()
+            }
+        }
+        cameras.openCamera(first, opened, Handler(Looper.getMainLooper()))
     }
 
     private fun play(usage: Int) {

@@ -42,11 +42,10 @@ wait_for() {   # until the app logs this text, for at most so many seconds
 # ---------------------------------------------------- for tests that run as root
 as_root() { adb root > /dev/null; sleep 1; adb wait-for-device; sleep 1; }
 install() {   # the app with everything allowed, and the pretend app
-  local apk; for apk in "$@"; do adb install -r "$apk" | tail -1; done
+  local apk; for apk in "$@"; do adb install -r -g "$apk" | tail -1; done
   adb shell settings put global window_animation_scale 0
   adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
   SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); echo "Android API $SDK"
-  [ "$SDK" -lt 33 ] || adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
   W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); H=${W#*x}; W=${W%x*}
 }
 save() {   # "name=5 other=false ...": changes the saved settings, so the app is stopped first
@@ -78,11 +77,11 @@ turn_on() {   # the cat walks over the pretend app
   tap_text "Turn on"; sleep 1.5
   stage dark; sleep 1.5
 }
-stage() { adb shell am start -W -n $STAGE/.StageActivity --es do "$1" > /dev/null; }     # music, alarm, quiet, light, dark
+stage() { adb shell am start -W -n $STAGE/.StageActivity --es do "$1" > /dev/null; }     # music, alarm, photo, quiet, light, dark
 tell() { adb shell am startservice -a "$1" -n $PKG/.CatService > /dev/null; }           # like its own buttons
 scroll() { adb shell input swipe $((W / 2)) $((H * 68 / 100)) $((W / 2)) $((H * 38 / 100)) 250; }
 film() {   # a film of so many seconds, in the background; `filmed` waits for it
-  adb shell screenrecord --time-limit $2 --size 720x1600 --bit-rate 6000000 /sdcard/$1.mp4 < /dev/null & filming=$!; film=$1
+  adb shell screenrecord --time-limit $2 --size ${SIZE:-720x1600} --bit-rate 6000000 /sdcard/$1.mp4 < /dev/null & filming=$!; film=$1
   sleep 1
 }
 filmed() { wait $filming; adb pull /sdcard/$film.mp4 "shots/$film.mp4" | tail -1; }

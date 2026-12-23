@@ -120,8 +120,8 @@ class EffectsView(context: Context, private val heart: Bitmap, private val spark
     }
     private val area = RectF()
     private val shine = Paint().apply {
-        val colors = intArrayOf(Color.argb(235, 255, 250, 215), Color.argb(205, 255, 232, 130), Color.argb(0, 255, 205, 70))
-        shader = RadialGradient(0f, 0f, 24f, colors, floatArrayOf(0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        val colors = intArrayOf(Color.argb(245, 255, 244, 170), Color.argb(235, 255, 208, 70), Color.argb(0, 255, 180, 40))
+        shader = RadialGradient(0f, 0f, 24f, colors, floatArrayOf(0.3f, 0.72f, 1f), Shader.TileMode.CLAMP)
     }
     private var turning = 0f
     var unit = 1f

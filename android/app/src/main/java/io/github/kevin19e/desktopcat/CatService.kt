@@ -365,7 +365,8 @@ class CatService : Service() {
     /** The screen was touched somewhere else. That is all we know, and all we want to know. */
     private fun touchedElsewhere() {
         val free = { menu == null && nap == null && focusUntil == 0L && !brain.busy && !senses.busy }
-        when (clock.touched(SystemClock.elapsedRealtime() / 1000.0, free)) {
+        val may = { free().also { if (!it) Log.i(TAG, "Break: later, this is not the moment") } }
+        when (clock.touched(SystemClock.elapsedRealtime() / 1000.0, may)) {
             BreakClock.News.SOON -> {
                 brain.announceBreak()
                 resume()

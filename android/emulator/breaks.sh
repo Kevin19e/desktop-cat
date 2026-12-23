@@ -44,7 +44,7 @@ until said | grep -q "Break: "; do
   scroll; sleep 2
 done
 check "it comes after a minute of scrolling ($((SECONDS - begin)) s)" 'said | grep -q "Break: 1 cats, 1 min used, trial false"'
-sleep 4; shot 06-break
+sleep 1; shot 06-break
 check "it covers the whole screen again" 'covers $W $H'
 check "it goes when the time is over" 'wait_for "Break is over, rested true" 16'
 sleep 0.7; shot 07-good-break
@@ -83,6 +83,20 @@ check "after four breaks five cats come" 'said | grep -q "Break: 5 cats"'
 check "they go by themselves" 'wait_for "Break is over" 16'
 filmed
 
-# what the smallest cat says must be readable, too
-save "breakEvery=1 scale=0.5 skin=fluffy wander=false"; turn_on; scroll; sleep 1; shot 13-small
-finish 60
+# ---------------------------------------------- not in the middle of a photo or a call
+save "breakEvery=1 wander=false"; turn_on; step; stage photo
+if wait_for "The camera is open" 6; then
+  sleep 1; scroll; check "it waits while you take a photo" 'wait_for "Break: later" 3'
+else
+  echo "skip  a photo: $(said | grep -oE "no camera|error.*")"
+fi
+save "breakEvery=1"; turn_on; step; adb emu gsm call 5551234 > /dev/null; sleep 3; scroll
+check "it waits while the phone rings" 'wait_for "Break: later" 3'
+adb emu gsm cancel 5551234 > /dev/null; sleep 1
+
+# ------------------------------------------- a tiny cat, huge letters: still readable
+save "breakEvery=1 scale=0.5 skin=fluffy"; turn_on; scroll; sleep 1; shot 13-small
+adb shell settings put system font_scale 2.0; sleep 2; save "breakEvery=0 breaksToday=0"; turn_on
+show 1; shot 14-huge-letters; adb shell settings put system user_rotation 1; sleep 2.5; shot 14-huge-letters-sideways
+adb shell settings put system user_rotation 0; adb shell settings put system font_scale 1.0
+finish 70

@@ -148,8 +148,13 @@ class NapView(context: Context, cat: Sprites, private val count: Int, private va
         val sideways = width > height
         val wide = min(dp(320), (width * (if (sideways) 0.38 else 0.86)).toInt())
         panel.measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        val tall = panel.measuredHeight
         val free = world.floor - world.top
+        val fit = min(1.0, (free - dp(24)) / panel.measuredHeight)         // the buttons must be there, also with huge letters
+        val tall = panel.measuredHeight * fit
+        panel.pivotX = wide / 2f
+        panel.pivotY = 0f
+        panel.scaleX = fit.toFloat()
+        panel.scaleY = fit.toFloat()
         val left = if (sideways) width * 0.42 else 0.0
         val room = if (sideways) free * 0.8 else max(free * 0.3, free - tall - dp(40))
         nap.home = small

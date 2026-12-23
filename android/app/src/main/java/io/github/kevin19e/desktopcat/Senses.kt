@@ -28,7 +28,8 @@ class Senses(private val context: Context, private val handler: Handler, private
     private val audio = context.getSystemService(AudioManager::class.java)
     private val cameras: CameraManager? = context.getSystemService(CameraManager::class.java)
     private val sensors: SensorManager? = context.getSystemService(SensorManager::class.java)
-    private val inUse = HashSet<String>()                  // cameras
+    private val seen = HashSet<String>()                   // cameras that work
+    private val inUse = HashSet<String>()                  // ... and that some app uses now
     private val lights = HashMap<String, Boolean>()
     private val shaking = ShakeDetector()
     private var musicSince = 0L
@@ -100,11 +101,13 @@ class Senses(private val context: Context, private val handler: Handler, private
 
     private val camera = object : CameraManager.AvailabilityCallback() {
         override fun onCameraAvailable(camera: String) {
+            seen += camera
             inUse -= camera
         }
 
+        /** Some phones list a camera that is never available. Nobody takes a photo with that one. */
         override fun onCameraUnavailable(camera: String) {
-            inUse += camera
+            if (camera in seen) inUse += camera
         }
     }
 
