@@ -173,8 +173,7 @@ class MainActivity : Activity() {
         )
 
         val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
+            isFillViewport = true                          // no clipToPadding = false: text would run under the clock
             addView(page)
         }
         scroll.setOnApplyWindowInsetsListener { view, insets ->
