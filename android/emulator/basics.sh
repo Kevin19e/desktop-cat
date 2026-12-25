@@ -7,6 +7,7 @@ APK=$1
 adb install -r "$APK"
 adb shell settings put global window_animation_scale 0
 SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); echo "Android API $SDK"
+morning
 adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity; sleep 2; shot 01-home
 tap_text "Turn on"; sleep 1; shot 02-permission

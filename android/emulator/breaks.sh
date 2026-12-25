@@ -41,18 +41,19 @@ show 1; adb shell input keyevent KEYCODE_BACK
 check "going back ends it" 'wait_for "Break: not now" 2 && wait_for "Break is over" 3'
 
 # --------------------------------------------- a real one, after a minute of scrolling
-save "breakEvery=1 breakSeconds=12 wander=false"; turn_on         # it stays at the edge: what it says must fit there, too
+# (it stays at the edge: what it says must fit there, too; and it sleeps long enough for a slow virtual phone)
+save "breakEvery=1 breakSeconds=20 wander=false"; turn_on
 step; begin=$SECONDS; filming=
 scroll; sleep 1; shot 05-warning
 until said | grep -q "Break: "; do
   used=$((SECONDS - begin)); [ $used -lt 90 ] || break
-  [ $used -lt 48 ] || [ -n "$filming" ] || film break 34
+  [ $used -lt 48 ] || [ -n "$filming" ] || film break 42
   scroll; sleep 2
 done
 check "it comes after a minute of scrolling ($((SECONDS - begin)) s)" 'said | grep -q "Break: 1 cats, 1 min used, trial false"'
 sleep 1; shot 06-break
 check "it covers the whole screen again" 'covers $W $H'
-check "it goes when the time is over" 'wait_for "Break is over, rested true" 16'
+check "it goes when the time is over" 'wait_for "Break is over, rested true" 26'
 sleep 0.7; shot 07-good-break
 check "the break counts" 'prefs | grep -q "breaksToday. value=.1"'
 check "it makes friends" 'prefs | grep -q "points-orange. value=.5"'

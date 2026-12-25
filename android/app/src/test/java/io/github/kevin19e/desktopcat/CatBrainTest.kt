@@ -254,6 +254,22 @@ class CatBrainTest {
         assertEquals(State.EAT, napping.state)
     }
 
+    @Test fun atNightASleepingCatSleepsOnUnlessYouShakeIt() {
+        val night = phone.copy(night = true)
+        val brain = cat()
+        brain.run(1.0, night)
+        brain.tire(true)                                   // it lies down by itself
+        assertTrue(brain.sleeping && !brain.toldToSleep)
+        brain.charge()
+        brain.dance()
+        brain.hunt()
+        brain.lightOff()
+        brain.run(10.0, night)
+        assertTrue(brain.sleeping)
+        brain.shake()
+        assertEquals(State.FALL, brain.state)
+    }
+
     @Test fun theChargerIsFood() {
         val brain = cat()
         brain.run(1.0)

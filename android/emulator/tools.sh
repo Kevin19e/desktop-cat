@@ -42,6 +42,17 @@ wait_for() {   # until the app logs this text, for at most so many seconds
   until said | grep -qE "$1"; do [ $SECONDS -lt $end ] || return 1; sleep 0.3; done
 }
 
+# ----------------------------------------------------------------- the time of day
+morning() {   # at night the cat sleeps on, so this phone lives where it is ten in the morning now
+  local h east zone
+  h=$(adb shell date -u +%H | tr -d '\r'); east=$(((34 - 10#$h) % 24)); [ $east -le 14 ] || east=$((east - 24))
+  zone=Etc/GMT; [ $east -eq 0 ] || zone=$(printf "Etc/GMT%+d" $((-east)))       # these names count the other way round
+  adb shell settings put global auto_time_zone 0
+  adb shell su 0 cmd alarm set-timezone $zone > /dev/null
+  h=$(adb shell date +%H:%M | tr -d '\r'); echo "On this phone it is $h ($zone)"
+  case $h in 1[01]:*) ;; *) echo "FAIL  it should be morning"; fail=1 ;; esac          # 11: a new hour just began
+}
+
 # ---------------------------------------------------- for tests that run as root
 as_root() { adb root > /dev/null; sleep 1; adb wait-for-device; sleep 1; }
 install() {   # the app with everything allowed, and the pretend app
@@ -49,6 +60,7 @@ install() {   # the app with everything allowed, and the pretend app
   adb shell settings put global window_animation_scale 0
   adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
   SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); echo "Android API $SDK"
+  morning
   W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); H=${W#*x}; W=${W%x*}
 }
 save() {   # "name=5 other=false ...": changes the saved settings, so the app is stopped first

@@ -126,8 +126,9 @@ In the app you choose when it comes (or never) and how long it sleeps.
 
 **It notices your phone.** It dances to music, eats while the phone charges, gets sleepy
 when the battery is low, chases the light of the flashlight and gets dizzy when you shake
-the phone. It needs no extra permission for this: Android only tells it *that* something
-plays or shines, never what. You can switch it off.
+the phone. At night (23:00 to 6:00) a sleeping cat sleeps on, unless you shake it. It needs
+no extra permission for this: Android only tells it *that* something plays or shines, never
+what. You can switch it off.
 
 ---
 
