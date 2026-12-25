@@ -102,7 +102,7 @@ If something looks wrong on your Mac, please open an issue.
 The cat walks around on top of your other apps. Needs Android 8 or newer.
 
 1. On your phone, download
-   **[DesktopCat-android.apk](https://github.com/Kevin19e/desktop-cat/releases/download/android-v1.0.0/DesktopCat-android.apk)**
+   **[DesktopCat-android.apk](https://github.com/Kevin19e/desktop-cat/releases/download/android-v1.1.0/DesktopCat-android.apk)**
    and open it.
 2. Android asks if your browser may install apps. Allow it, go back and tap
    **Install**. Google Play Protect may warn that it does not know the app,
@@ -114,6 +114,21 @@ The cat walks around on top of your other apps. Needs Android 8 or newer.
 sleep, the focus timer and to turn it off. In the app you can also give it a name and
 choose whether it walks around or stays where you put it. The Android cat never uses
 the internet.
+
+**It makes you take breaks.** After 30 minutes on your phone, your own cat grows huge,
+lies down on your screen and sleeps there for 5 minutes. It tells you one minute
+before, and you can always tap "5 more minutes" or "Not now". Every break you finish
+brings one more cat next time, up to five. Only tapping and scrolling counts, so it does
+not come in the middle of a film, and it waits while you are on a call or take a photo.
+In the app you choose when it comes (or never) and how long it sleeps.
+
+![The break cat: it tells you first, sleeps on your screen, praises you, and brings friends](docs/android-break.png)
+
+**It notices your phone.** It dances to music, eats while the phone charges, gets sleepy
+when the battery is low, chases the light of the flashlight and gets dizzy when you shake
+the phone. At night (23:00 to 6:00) a sleeping cat sleeps on, unless you shake it. It needs
+no extra permission for this: Android only tells it *that* something plays or shines, never
+what. You can switch it off.
 
 ---
 
@@ -231,6 +246,9 @@ work.
 - Once a day it asks GitHub for the newest version number, and shows a message if
   there is one. Nothing about you is sent and nothing is installed. Switch it off
   with **More → Tell me about new versions**.
+- **On Android** it notices that you touch the screen (not where), that something plays,
+  rings, charges, shines or shakes, and that the camera is in use (not what it sees). It
+  keeps none of that, and it never uses the internet.
 
 ---
 
