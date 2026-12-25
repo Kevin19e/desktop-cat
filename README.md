@@ -102,7 +102,7 @@ If something looks wrong on your Mac, please open an issue.
 The cat walks around on top of your other apps. Needs Android 8 or newer.
 
 1. On your phone, download
-   **[DesktopCat-android.apk](https://github.com/Kevin19e/desktop-cat/releases/download/android-v1.0.0/DesktopCat-android.apk)**
+   **[DesktopCat-android.apk](https://github.com/Kevin19e/desktop-cat/releases/download/android-v1.1.0/DesktopCat-android.apk)**
    and open it.
 2. Android asks if your browser may install apps. Allow it, go back and tap
    **Install**. Google Play Protect may warn that it does not know the app,
